@@ -19,6 +19,7 @@ ORDERED_REPOS = (
     'service.kanso',
     'context.kanso',
     'service.subtitles.kanso',
+    'service.scraper.kanso',
     'plugin.video.kanso',
     'repository.kanso',
     'kanso-project.github.io',

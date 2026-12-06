@@ -19,6 +19,7 @@ ADDON_XML_PATHS = (
     "service.kanso/addon.xml",
     "context.kanso/addon.xml",
     "service.subtitles.kanso/addon.xml",
+    "service.scraper.kanso/addon.xml",
     "plugin.video.kanso/addon.xml",
 )
 
@@ -32,6 +33,7 @@ SCAN_REPOS = (
     "service.kanso",
     "context.kanso",
     "service.subtitles.kanso",
+    "service.scraper.kanso",
     "plugin.video.kanso",
     "repository.kanso",
 )
