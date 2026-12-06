@@ -14,8 +14,8 @@ description: >-
 > **ONN `10.13.0.16` IS STRICTLY READ-ONLY PRODUCTION TELEMETRY.**
 > **NEVER** push files via ADB, sideload builds, edit configs/databases in place, trigger `UpdateAddonRepos`, or restart `10.13.0.16`. It receives updates exclusively through the standard Kodi CDN repository (`https://kanso-project.github.io/`). Execute all runtime/install tests in the local headless Flatpak Kodi 21/22 harness.
 
-## 1. Primary Read-Only Log Audit (`scripts/audit_onn_logs.py`)
-Run from `/mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso`:
+## 1. Primary Read-Only Log Audit (`development.kanso/scripts/audit_onn_logs.py`)
+Run from `/mnt/sharedroot/projects/Kanso-Project/development.kanso`:
 ```bash
 python3 scripts/audit_onn_logs.py --concerns docs/CONCERNS.md --json <scratch>/onn_audit.json
 ```

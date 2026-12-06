@@ -2,7 +2,7 @@
 
 Tracks production log audits from the ONN 4K Pro (`10.13.0.16`, Kodi 22) once `plugin.video.kanso` v1.0.0+ is deployed via `https://kanso-project.github.io/`.
 
-Source: strictly read-only HTTP GET `http://10.13.0.16:8081/tail?offset=<N>` via `plugin.video.kanso/scripts/audit_onn_logs.py`.
+Source: strictly read-only HTTP GET `http://10.13.0.16:8081/tail?offset=<N>` via [`development.kanso/scripts/audit_onn_logs.py`](../scripts/audit_onn_logs.py).
 
 ## Review Cursor
 
