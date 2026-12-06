@@ -42,7 +42,11 @@ Per Kodi Wiki (`Add-on structure`, `Add-on rules`, `About Add-ons`), `kodi-addon
 - **Two-Stage Concern Lifecycle & Read-Only Production Telemetry:**
   - **100% Read-Only Production (`10.13.0.16`):** Audit ONN `10.13.0.16` strictly via `audit_onn_logs.py` (HTTP GET `/tail?offset=<N>`). Zero writes, ADB pushes, sideloads, or restarts.
   - Local headless Kodi 21/22 fixes graduate to `FIXED_VERIFIED_LOCAL_E2E`, and advance to `PRODUCTION_CONFIRMED` only after passive read-only log verification post-update.
-- **Documentation Split:** Ecosystem/cross-repo rules, docs, scripts, source artwork, and shared skills live in the private `development.kanso` repository (`development.kanso/{AGENTS.md,docs/,scripts/,images/}`), with a lean router stub at `/mnt/sharedroot/projects/Kanso-Project/AGENTS.md`. Repo-specific internals live in `Kanso-Project/<repo>/docs/`. Keep every `AGENTS.md` `< 22,000` bytes (`< 19,500` soft).
+- **Documentation Split:** Ecosystem/cross-repo rules, docs, scripts, source artwork, and shared skills live in the private `development.kanso` repository (`development.kanso/{AGENTS.md,docs/,plans/,scripts/,images/}`), with a lean router stub at `/mnt/sharedroot/projects/Kanso-Project/AGENTS.md`. Repo-specific internals live in `Kanso-Project/<repo>/docs/`. Keep every `AGENTS.md` `< 22,000` bytes (`< 19,500` soft).
+- **Kanso-Scoped Plan, Walkthrough & Script Archival (Overrides `/home/llmuser/projects/.plans/` & `.scripts/`):**
+  - For all work inside `/mnt/sharedroot/projects/Kanso-Project/` and its subprojects, archive every Implementation Plan and Walkthrough under `development.kanso/plans/YYYY-MM-DD/<subproject>/implementation_plan_YYYY-MM-DD_HHMMSS.md` and `walkthrough_YYYY-MM-DD_HHMMSS.md`, and catalog each entry in `development.kanso/plans/INDEX.md`.
+  - Store all Kanso cross-repo supporting documentation in `development.kanso/docs/` and reusable helper scripts in `development.kanso/scripts/` (cataloged in `development.kanso/scripts/SCRIPTS.md`).
+  - Commit (`--no-gpg-sign`) and push updates to private `Kanso-Project/development.kanso`; do **not** write Kanso plans, walkthroughs, or scripts into `/home/llmuser/projects/.plans/` or `/home/llmuser/projects/.scripts/`.
 
 ---
 
