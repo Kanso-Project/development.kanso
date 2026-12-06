@@ -1,0 +1,97 @@
+# Kanso-Project Master Engineering Rules (`AGENTS.md`)
+
+Authoritative engineering invariants, Kodi naming & SWIG standards, and release mandates across the **Kanso-Project** GitHub organization (`https://github.com/Kanso-Project`). Every repo under `/mnt/sharedroot/projects/Kanso-Project/` enforces these workspace rules alongside its own `<repo>/AGENTS.md` and `<repo>/docs/`. See [docs/README.md](docs/README.md) for the workspace documentation index.
+
+---
+
+## 1. Repository Catalog & Acyclic Dependency Graph
+
+All projects are standalone repositories under `/mnt/sharedroot/projects/Kanso-Project/` starting at **`v1.0.0`**:
+
+- **Infrastructure & Data (`2` repos):**
+  - `kanso-project.github.io`: GitHub Pages Kodi repo (`https://kanso-project.github.io/`, `addons.xml`, `addons.xml.md5`, nginx-style `index.html`, ZIP archives).
+  - `database.anime.kanso`: Automated 14-source anime mapping/metadata SQLite pipeline (`anime_mappings.db`, `anime_metadata.db`) published via GitHub Releases (`latest` + versioned tags).
+- **Zero-Internal-Dependency Tier 1 Add-ons (`9` repos):**
+  - `repository.kanso`: `xbmc.addon.repository` pointing to `https://kanso-project.github.io/`.
+  - `resource.images.studios.kanso.coloured` / `resource.images.studios.kanso.white`: `kodi.resource.images` (`type="studios"`) packs.
+  - `service.kanso.flaresolverr`: `xbmc.service` headless Cloudflare/WAF solver daemon.
+  - `service.kanso.megacloud`: `xbmc.service` + `xbmc.python.script` + `xbmc.python.module` local Megacloud HTTP resolver (`:4000`).
+  - `metadata.anime.kanso`: `xbmc.metadata.scraper.tvshows` + `xbmc.metadata.scraper.movies` + `kodi.context.item` library scraper.
+  - `service.kanso`: `xbmc.service` + `xbmc.python.module` (`kanso_service`) owning background daemon, `62` service settings, and `10` AST-enforced zero-plugin leaf modules (`migration.py`, `metrics.py`, `safe_json.py`, `connectivity.py`, `circuit_breaker.py`, `sqlite_pool.py`, `vfs.py`, `settings_proxy.py`, `http_client.py`, `sync.py`).
+  - `context.kanso`: `kodi.context.item` widget-aware context menu (`ActivateWindow(Videos,...,return)` on Home widgets vs `Container.Update(...)` in `MyVideoNav`, `RunPlugin` for modals, RO `info.db`/`mappings.db`).
+  - `service.subtitles.kanso`: `xbmc.subtitle.module` VideoOSD subtitle bridge (`29` subtitle settings).
+- **Flagship Tier 2 Video Add-on (`1` repo):**
+  - `plugin.video.kanso`: `xbmc.python.pluginsource` (`<requires>` `service.kanso`, `context.kanso`, `service.subtitles.kanso`).
+
+**Acyclic Dependency Invariant (`C-27`):** Only `plugin.video.kanso/addon.xml` may `<import>` `service.kanso`, `context.kanso`, or `service.subtitles.kanso`. Companion add-ons must NEVER `<import addon="plugin.video.kanso"/>`. Cross-addon IPC uses `kanso.*` window properties, `KANSO_METRIC`, and `kanso.{service,subtitle}_settings_epoch`.
+
+---
+
+## 2. Kodi Official Naming & Packaging Standards
+
+Per Kodi Wiki (`Add-on structure`, `Add-on rules`, `About Add-ons`), `kodi-addon-checker`, and `xbmc/addons/addoninfo/AddonInfo.cpp`:
+- Directory name and `addon.xml` `id` MUST match identically, using strictly lowercase `[a-z0-9.-]` with standard prefixes: `plugin.video.*`, `service.*`, `service.subtitles.*`, `context.*`, `metadata.*`, `resource.images.studios.*`, `repository.*`. Never use legacy `script.service.*` for pure services.
+- Include `en_GB` (or `en`) `<summary>`, `<description>`, `<license>`, `<platform>`, `<source>`, and `<assets>` (`icon.png`, optional `fanart.jpg`/`clearlogo.png`/`screenshot`) in `addon.xml`, use `strings.po` (never `strings.xml`), UNIX LF line endings, lowercase asset paths, and zero bundled `.dll`/`.so`/`.pyc` binaries.
+- Every release ZIP must exclude `tests/`, `docs/`, `teamwork/`, `scratch/`, `.git/`, and `__pycache__/` and pass `kodi-addon-checker` + `oxipng -o 4 --strip safe` on staged PNGs.
+
+---
+
+## 3. Workspace Governance & Network Boundaries
+
+- **Execution Baseline:** Run Kanso commands inside `/mnt/sharedroot/projects/Kanso-Project/<repo>`. Always pass `--no-gpg-sign` on `git commit` and `--no-sign` on `git tag`. Keep `RPDevs-Builds/*` untouched as read-only archive.
+- **Two-Stage Concern Lifecycle & Read-Only Production Telemetry:**
+  - **100% Read-Only Production (`10.13.0.16`):** Audit ONN `10.13.0.16` strictly via `audit_onn_logs.py` (HTTP GET `/tail?offset=<N>`). Zero writes, ADB pushes, sideloads, or restarts.
+  - Local headless Kodi 21/22 fixes graduate to `FIXED_VERIFIED_LOCAL_E2E`, and advance to `PRODUCTION_CONFIRMED` only after passive read-only log verification post-update.
+- **Documentation Split:** Ecosystem/cross-repo rules, docs, scripts, source artwork, and shared skills live in the private `development.kanso` repository (`development.kanso/{AGENTS.md,docs/,scripts/,images/}`), with a lean router stub at `/mnt/sharedroot/projects/Kanso-Project/AGENTS.md`. Repo-specific internals live in `Kanso-Project/<repo>/docs/`. Keep every `AGENTS.md` `< 22,000` bytes (`< 19,500` soft).
+
+---
+
+## 4. Deployment & 100% GitHub-Native Multi-Channel Release Pipeline
+
+- **Zero Custom Domains / Zero Target Interference:** Releases publish exclusively via tag-based GitHub Actions (`v*` -> `.github/workflows/release.yml` -> `reusable-kodi-release.yml`) to **GitHub Releases** and dispatch `repository_dispatch` (`types: [update]`) to **`repository.kanso`** (`v2.0.0`), which deploys a zero-bloat orphan build to **`https://kanso-project.github.io/`** across 3 SHA-256 verified channels: `repo/` (universal), `omega/` (`minversion="20.9.1" maxversion="21.89.999"`, `.omega.N` URL-safe suffix), and `piers/` (`minversion="21.90.701"`, `.piers.N` URL-safe suffix — never use `+` in versions because Kodi URL-decodes `+` to space).
+- **Release Metadata Parity:** Keep `addon.xml`, `changelog.txt`, and `news.txt` (`=`/`-` dividers `<= 32` chars for `textviewer.xml`) synchronized on every `v*` tag.
+
+---
+
+## 5. Dual Kodi 20/21 (Nexus/Omega) & Kodi 22 (Piers) Compatibility
+
+- **`InfoTagVideo` & SWIG Contracts:** Populate metadata via `vinfo = li.getVideoInfoTag()` typed setters (never `ListItem.setInfo()`). Guard Kodi 22+ exclusive setters (`setOriginalLanguage`, `setTagLine`, `setSeasonPlot`, `setAvailableFanart`, `setHdrType`) with `hasattr` + `li.setProperty(...)` fallback. Coerce all C++ args (`str(val or '')`, `int(val or 0)` — never `None` or `'None'`). Filter art via `clean_art_dict()`.
+- **Dual Language Matching:** Route audio/subtitle selectors through `is_language_match()` (BCP 47 `ja`/`en` + ISO 639-2 `jpn`/`eng`); keep `latin-1` last in encoding fallbacks.
+- **Kodi 22 External Subtitle & VFS Contract:** Strip BOM/whitespace to byte 0, validate cues, promote hour-less VTT, reject HTML/JSON stubs with origin fallback, write via `atomic_write_text(..., vfs_path='special://temp/...')`, use `os.listdir()` in `del_subs()`, use per-play `sub_tag` nonces, and skip `del_subs()` on Zero-Wait handoffs.
+- **Sort & Python 3.11–3.14 Hygiene:** Populate `li.setDateTime("YYYY-MM-DDTHH:MM:SS")` (`hasattr`-guarded) and `info['episodes']`. Zero PEP 594 removed stdlib imports; use `ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)` + `TLSVersion` bounds; cooperative `super().__init__()`; `None` sentinels instead of mutable defaults; `control.log()` instead of `print()`; keep `schedule_next_page_prefetch` a no-op.
+
+---
+
+## 6. Kodi C++ Settings Schema & Memory Safeguards
+
+- Route all setting reads/writes through centralized accessors (`getBool`, `getInt`, `getStr`, `getNumber`, `*List`) with `try...except Exception:` and pre-C++ coercion. Protect module-load `xbmcaddon.Addon()` with static fallbacks for ZIP-upgrade transients.
+- Declare UI strings strictly within `#30000`–`#30999` (`#31000+` reserved for skins). Use `<level>4</level>` for internal settings, keep zero duplicate IDs, and verify all settings in AST/schema tests.
+- **64 KB UTF-8 Window Property Ceiling:** Reject payloads `> 65,536` UTF-8 bytes in `Window(10000)` / `BaseWindow`; divert large payloads to SQLite WAL `cache.db` and truncate `TextViewerXML` at line boundaries (`<= 60,000` B).
+- **Modal Disposal & Non-Folder Flags:** Wrap `doModal()`/`.run()` in `try...finally: dlg.close(); del dlg`; mark modal menu items `isFolder=False, isPlayable=False`; never call `closeAllDialogs()` in `draw_items()`; scale 32-bit `MemoryWatermarkGuard` (`900/2600 MB` on `<= 2.5 GB`; `1152/3400 MB` on `> 2.5 GB`).
+
+---
+
+## 7. SQLite Concurrency, Static Dictionaries & GUI Protocols
+
+- **In-Memory Locks Only:** Never create `*.db.lock` files. Use `threading.RLock()` and `execute_write_with_retry()` (`10–150ms` jittered backoff).
+- **Read-Only URI & Checkout Refcounting:** `info.db` / `mappings.db` enforce `is_readonly=True` (`file:{abs_path}?mode=ro`, `uri=True`), skip write PRAGMAs/WAL checkpoints, partition pools by `(abs_path, is_readonly)`, clamp `mmap_size = 0` on low-RAM on both RW & RO pools, and use refcounted deferred-close (`acquire_connection()` / `release_connection()` / `_close_or_defer()`) so `control.cleanup()` (`close_thread_connections()`) never closes another thread's active query.
+- **WindowXML & Sorting:** Never handle Action ID `7`, `100`, or double-click in `onAction()` when `onClick()` exists. Never call `list_control.reset()` for in-place updates; mutate `getListItem(idx)` + `removeItem()`. Keep `<defaultcontrol>` valid (`omit` on dynamic-list dialogs). Use `SORT_METHOD_UNSORTED` for `"Default"`, keep titles in `labelMask` and metadata in `label2Mask`, and pin `Next Page` (`bottom`) / filters (`top`).
+
+---
+
+## 8. Responsive Abort Loops, Scrapers & HTTP Resilience
+
+- Never sleep `> 500ms`; use `waitForAbort(seconds)` and always abort retries/side-effects when `waitForAbort()` returns `True`.
+- **Zero-`soupsieve` BS4:** Never use `.select()` / `.select_one()`; use `.find()` / `.find_all()`.
+- **Domain-Agnostic Scrapers:** Derive origins dynamically (`urlparse`), probe redirects with `Range: bytes=0-0`, batch debrid cache checks, score via `isolate_show_title` / `score_title_candidate`, enforce Tier 0–3 relevance gating, and use `AdaptiveCircuitBreaker` (`get_snapshot()`/`get_failed_mirrors()` hydrated across invokers).
+- **HTTP Transport:** Cast `float(timeout)`, join URLs via `join_url()`, test TCP 443 before 53, use `safe_json()`/`loads_json()`, pass `'returnOnlyCookies': False` to FlareSolverr, refresh OAuth with a 300s buffer, and emit single-line `KANSO_METRIC` markers (`event=route`, `event=scrape_summary`, `event=zero_wait_hit`, etc.).
+
+---
+
+## 9. Hermetic Offline Testing & Verification Gates
+
+- Every test imports `conftest` (offline socket guard + Kodi 21/22 SWIG mocks), adheres to anti-placeholder rules (`test_suite_quality.py`), and enforces `2:1` negative/edge-to-happy coverage on new features.
+- Run per-repo tests + `ruff` + `compileall` + `kodi-addon-checker`, and run the workspace gate from `/mnt/sharedroot/projects/Kanso-Project`:
+  ```bash
+  python3 /mnt/sharedroot/projects/Kanso-Project/development.kanso/scripts/verify_kanso_ecosystem.py
+  ```
