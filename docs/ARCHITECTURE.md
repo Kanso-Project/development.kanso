@@ -39,6 +39,7 @@ Kanso-Project/
 - **Zero Custom Domains & Zero Cloudflare Edge Proxies:** `repository.kanso` (`v2.0.0`) points directly to `https://kanso-project.github.io/{repo,omega,piers}/zips/addons.xml.gz` with SHA-256 verification. GitHub Pages manages TLS certificates and HTTP serving natively.
 - **Multi-Channel Separation (`repo/` · `omega/` · `piers/`):**
   - `repo/` (all Kodi versions): `repository.kanso` + static studio image packs (`resource.images.studios.kanso.{coloured,white}`).
-  - `omega/` (`minversion="20.9.1" maxversion="21.89.999"`): All 7 Omega-tested runtime add-ons (4 core `+omega` builds + `metadata.anime.kanso`, `service.kanso.flaresolverr`, `service.kanso.megacloud`).
+  - `omega/` (`minversion="20.9.1" maxversion="21.89.999"`): All 7 Omega-tested runtime add-ons (5 dual-channel `.omega` builds + `metadata.anime.kanso`, `service.kanso.flaresolverr`).
+  - `piers/` (`minversion="21.90.701"`): All 5 Piers-tested runtime add-ons (`plugin.video.kanso`, `service.kanso`, `context.kanso`, `service.subtitles.kanso`, `service.kanso.megacloud`).
   - `piers/` (`minversion="21.90.701"`): The 4 core Piers-tested add-ons (`plugin.video.kanso`, `service.kanso`, `context.kanso`, `service.subtitles.kanso`) using `+piers` Debian suffixes (`'o' < 'p'`) for automatic Kodi 21 → 22 upgrades.
 - **Dual Artifact Availability:** Each add-on repository publishes `<addon_id>-<version>.zip` + checksums permanently to its own **GitHub Releases**, while `repository.kanso` aggregates verified release tags into a zero-bloat orphan build on `kanso-project.github.io`.

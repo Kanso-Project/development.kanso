@@ -15,7 +15,7 @@ All projects are standalone repositories under `/mnt/sharedroot/projects/Kanso-P
   - `repository.kanso`: `xbmc.addon.repository` pointing to `https://kanso-project.github.io/`.
   - `resource.images.studios.kanso.coloured` / `resource.images.studios.kanso.white`: `kodi.resource.images` (`type="studios"`) packs.
   - `service.kanso.flaresolverr`: `xbmc.service` headless Cloudflare/WAF solver daemon.
-  - `service.kanso.megacloud`: `xbmc.service` + `xbmc.python.script` + `xbmc.python.module` local Megacloud HTTP resolver (`:4000`).
+  - `service.kanso.megacloud`: `xbmc.service` + `xbmc.python.script` + `xbmc.python.module` (`kanso_megacloud`) dual-mode MegaCloud decryptor (in-process Python module + optional `:4000` HTTP webservice for Otaku/LAN; Omega & Piers).
   - `metadata.anime.kanso`: `xbmc.metadata.scraper.tvshows` + `xbmc.metadata.scraper.movies` + `kodi.context.item` library scraper.
   - `service.kanso`: `xbmc.service` + `xbmc.python.module` (`kanso_service`) owning background daemon, `62` service settings, and `10` AST-enforced zero-plugin leaf modules (`migration.py`, `metrics.py`, `safe_json.py`, `connectivity.py`, `circuit_breaker.py`, `sqlite_pool.py`, `vfs.py`, `settings_proxy.py`, `http_client.py`, `sync.py`).
   - `context.kanso`: `kodi.context.item` widget-aware context menu (`ActivateWindow(Videos,...,return)` on Home widgets vs `Container.Update(...)` in `MyVideoNav`, `RunPlugin` for modals, RO `info.db`/`mappings.db`).
