@@ -1,70 +1,89 @@
 ---
 name: kanso-release-and-verification
 description: >-
-  Quad-addon lockstep pre-flight gate and automated GitHub Actions release pipeline
-  for plugin.video.kanso (plugin.video.kanso, service.kanso,
-  service.subtitles.kanso, and context.kanso) via
-  verify_all.py --fail-below 65 (--runner pytest default), e2e_v630_suite.py,
-  staged oxipng PNG optimization, 4-ZIP dry-run audit, and scripts/release_addon.py.
+  Multi-channel Kanso-Project verification gate and GitHub Actions release runbook
+  for plugin.video.kanso and its companion repos (service.scraper.kanso, service.kanso,
+  service.kanso.megacloud, service.subtitles.kanso, context.kanso, repository.kanso,
+  and kanso-project.github.io) across main, omega (Kodi 21), and piers (Kodi 22)
+  channels with mandatory version rolling, safe XML/news/changelog parity, and live
+  CDN SHA-256 verification.
 ---
 
-# plugin.video.kanso Quad-Addon Verification & Release Runbook
+# Kanso-Project Multi-Channel Verification & Release Runbook
 
-Run all commands from `/mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso`.
+Never push code or modify live Kodi devices (`10.13.0.16`). Every release flows exclusively through GitHub Actions (`v*` tag → GitHub Releases → `repository_dispatch` to `repository.kanso` → zero-bloat orphan Pages deploy to `https://kanso-project.github.io/`).
 
-## 0. Fast Deterministic Release Dispatch (Default Path)
-When changes are tested and the user asks to release/push a new version, dispatch **one command** directly — do **not** run redundant full `verify_all.py` / `e2e_v630_suite.py` pre-checks beforehand or reinvent git tag commands:
-1. Check `git status --short`; commit any pending working-tree edits cleanly (`git commit --no-gpg-sign -m "..."`).
-2. Run `python3 scripts/test_kodi_installs.py --versions 21 22 --mode hermetic` **only if** add-on runtime code changed since the last clean headless Kodi 21/22 run.
-3. Dispatch immediately:
+## 1. Strict Bottom-Up Release Dependency Order
+
+Because `plugin.video.kanso`'s CI and Release workflows clone companion repos on the matching channel branch (`main` / `omega` / `piers`), always push and tag in strict bottom-up dependency order:
+
+1. **Companion / Shared Module Repos First:** `service.scraper.kanso`, `service.kanso.megacloud`, `service.kanso`, `context.kanso`, `service.subtitles.kanso` (as modified).
+2. **`repository.kanso` Submodule Registration (new add-ons only):** Register both `omega/<addon_id>` (`branch = omega`) and `piers/<addon_id>` (`branch = piers`), update `tests/test_addon_integrity.py` expected matrix/counts and `docs/README.md`, run `pytest -v tests`, commit (`--no-gpg-sign`), and push `main` *before* tagging the new add-on.
+3. **Flagship `plugin.video.kanso` Last:** Pin exact matching channel versions in `<requires>` on `omega` and `piers` (e.g. `service.kanso @ 1.0.0.{ch}.3`, `service.scraper.kanso @ 1.0.0.{ch}.2`, `service.kanso.megacloud @ 1.1.0.{ch}.1`, `context.kanso` & `service.subtitles.kanso @ 1.0.0.{ch}.2`), tag, and push.
+
+## 2. Mandatory Versioning & Metadata Rules
+
+- **Always Roll Versions (Never Reuse Tags/Versions):** Every release MUST strictly increment the channel version (e.g., `1.2.0.omega.3` / `1.2.0.piers.3`, `1.0.0.omega.2` / `1.0.0.piers.2`). Never force-overwrite or reuse an already-published tag or version — Kodi AddonManager ignores changes at the same version string.
+- **URL-Safe Channel Suffixes:** Always use `.omega.N` and `.piers.N` (never `+omega.N` because Kodi URL-decodes `+` into space).
+- **Safe Regex for `addon.xml`:** Always target `<addon\b[^>]*\bversion="[^"]+"` with `count=1` — NEVER a bare `version="..."` regex (which corrupts `<?xml version="1.0"?>`).
+- **Regex Sync for `news.txt` & `changelog.txt`:** Use `re.sub` (not exact-string `.replace()`) so prior channel headers (`v1.2.0.piers.1`) are always rolled cleanly to the new version (`v1.2.0.piers.3`). Keep `=`/`-` dividers `<= 32` chars.
+- **Extension Order & `Textures13.db` Cache Busting:**
+  - Multi-role module add-ons MUST place `xbmc.service` or `xbmc.python.pluginsource` **before** `xbmc.python.module` so Kodi does not hide them from the repository browser, and keep executable/service entrypoints at add-on root (outside `lib/`).
+  - When changing add-on artwork after an initial release, point `<assets>` in `addon.xml` to a new path (e.g., `resources/kanso_{icon,fanart,logo,poster}.png`) so Kodi's `Textures13.db` refreshes immediately.
+- **Git Signing Invariant:** Always pass `--no-gpg-sign` on `git commit` and `--no-sign` on `git tag`.
+
+## 3. Pre-Flight Verification Gates
+
+Run from the modified repo root(s) before committing/tagging:
+
+1. **`plugin.video.kanso`:**
    ```bash
-   python3 scripts/release_addon.py \
-     --bump patch \
-     --title "<Short Banner Title <=32 chars>" \
-     -m "- Bullet 1;- Bullet 2"
+   python3 scripts/verify_all.py --fail-below 95
+   python3 scripts/e2e_v630_suite.py
    ```
-   Step 1 validates lockstep `<import>` parity across all **4 `addon.xml` manifests** (`plugin.video.kanso`, `service.kanso`, `service.subtitles.kanso`, `context.kanso`). Step 2 runs `verify_all.py --fail-below 65` (default `--runner pytest`, single-pass PEP 669 `unittest+cov` on Python 3.12+) and `e2e_v630_suite.py` (`140` E2E tests) **concurrently**, auto-rolls back `addon.xml`/`news.txt`/`changelog.txt` if pre-flight fails, pushes `main` + `vX.Y.Z`, watches GitHub Actions (`release.yml`), and verifies GitHub Release (**4 ZIPs** + checksums) + live CDN `https://kanso-project.github.io/`.
-
-## 1. Unified Pre-Flight Gates (CI / Release Parity)
-Both `.github/workflows/ci.yml` and `.github/workflows/release.yml` execute `verify_all.py` and `e2e_v630_suite.py` in parallel (`--fail-below 65 --verbose` on Python 3.12+, `--skip-coverage --verbose` on Python 3.11 to avoid slow `sys.settrace` duplication):
-```bash
-python3 scripts/verify_all.py --fail-below 65 --verbose
-python3 scripts/e2e_v630_suite.py
-python3 scripts/test_kodi_installs.py --versions 21 22 --mode hermetic
-```
-- Silos executed by `verify_all.py`: `ruff` (`E9,F63,F7,F82,F811,F405,F541`) and `compileall` across all **6 target directories** (`plugin.video.kanso`, `context.kanso`, `service.subtitles.kanso`, `service.kanso`, `tests`, `scripts`), plus combined single-pass PEP 669 `unittest+cov` on Python 3.12+ using `--runner pytest` by default (`--runner unittest` fallback) covering **`1,412` pytest main tests** + **`140` E2E tests** via `scripts/e2e_v630_suite.py` (strict `resources.*` warnings-as-errors, `100%` module coverage across `172` source files, and `>= 65%` function coverage — live `v6.11.0` baseline `78.07%`).
-- Quick incremental check while editing: `python3 scripts/qa_fast.py`.
-
-## 2. Quad-Addon Packaging, Staged `oxipng` Optimization & Dry-Run ZIP Audit
-Before tagging a release:
-1. Verify all **4 `addon.xml` manifests** (`plugin.video.kanso v6.11.0`, `service.kanso v1.3.4`, `service.subtitles.kanso v1.1.2`, `context.kanso v1.0.51`) form an acyclic DAG (`context.kanso` and `service.subtitles.kanso` import only `xbmc.python`; `service.kanso` imports only `xbmc.python` + standard Kodi script modules with zero intra-Kanso dependencies and zero plugin/3rd-party imports across all **10** `kanso_service` leaf modules), and confirm `plugin.video.kanso/addon.xml` lockstep `<import>` versions match all 3 companion manifests and `changelog.txt` headers.
-2. **Staged PNG Optimization (`release.yml`)**: Prior to ZIP assembly, `.github/workflows/release.yml` copies all 4 add-ons into `dist/stage/` and executes lossless `oxipng -o 4 --strip safe` optimization via:
+   - Enforces `ruff` (`E9,F63,F7,F82,F811,F405,F541`), `compileall`, strict project warnings-as-errors, `100.0%` module coverage, `>= 95%` function coverage (`1,591+` main tests), and `140` E2E tests.
+   - Before pushing each `omega` / `piers` branch tag, verify release metadata parity on that branch:
+     ```bash
+     python3 -m pytest -q tests/e2e_v630/suite_cr.py -k "news_txt"
+     ```
+2. **Standalone Companion Repos (`service.scraper.kanso`, `service.kanso`, `service.kanso.megacloud`, etc.):**
    ```bash
-   python3 scripts/optimize_addon_assets.py --apply --target-dir dist/stage
+   ruff check --select E9,F63,F7,F82,F811,F405,F541 .
+   python3 -W error::ResourceWarning -m pytest -v tests
+   python3 -m compileall -q .
    ```
-   (Run `python3 scripts/optimize_addon_assets.py` without `--apply` locally for read-only PNG byte/theme auditing without mutating tracked git assets.)
-3. Confirm dry-run release ZIPs for all **4 add-ons** exclude `tests/`, `docs/`, `teamwork/`, `__pycache__/`, and `scratch/` (plus `scripts/` in `context.kanso`), and have `0` case-insensitive filename collisions across studio logos and assets (`CR-01` / `CR-04`).
-4. Ensure `news.txt` horizontal `=`/`-` dividers stay `<= 32` characters (multi-line release banners in `update_news_txt()` demote cleanly to 32-char `---` dividers).
+   - Ensure `requirements-dev.txt` lists any non-stdlib test dependencies (e.g. `beautifulsoup4`) required by `reusable-kodi-test.yml` on bare-Python CI runners.
+3. **Cross-Repo Ecosystem Audit:**
+   ```bash
+   python3 /mnt/sharedroot/projects/Kanso-Project/development.kanso/scripts/audit_rebrand.py
+   python3 /mnt/sharedroot/projects/Kanso-Project/development.kanso/scripts/verify_kanso_ecosystem.py
+   ```
 
-## 3. Automated Tag-Based Release (`scripts/release_addon.py`)
-Never push files directly to live Kodi hardware (`10.13.0.16`). Publish strictly via GitHub Actions tag releases (`v*`):
+## 4. Watch Workflows & Verify Live CDN Manifests
+
+After pushing branches and `v*` tags, **always watch every workflow to completion** (`gh run watch <id> --repo Kanso-Project/<repo> --exit-status`):
+- Each released repo's **CI** and **Release** workflows (`Python 3.11 / 3.12 / 3.13`).
+- `repository.kanso` **Update Modules & Publish Pages** and **CI** workflows.
+- `kanso-project.github.io` **pages-build-deployment** workflow.
+
+Then verify live CDN integrity and sync local mirrors:
 ```bash
-python3 scripts/release_addon.py \
-  --bump patch \
-  --title "<Short Banner Title <=32 chars>" \
-  -m "- Bullet 1
-- Bullet 2"
+python3 -c "
+import gzip, hashlib, urllib.request, xml.etree.ElementTree as ET
+for ch in ('omega', 'piers'):
+    gz = urllib.request.urlopen(f'https://kanso-project.github.io/{ch}/zips/addons.xml.gz', timeout=15).read()
+    sha = urllib.request.urlopen(f'https://kanso-project.github.io/{ch}/zips/addons.xml.gz.sha256', timeout=15).read().decode().strip()
+    assert hashlib.sha256(gz).hexdigest() == sha, f'{ch} SHA mismatch'
+    root = ET.fromstring(gzip.decompress(gz))
+    print(f'[{ch}] SHA-256 OK ({sha[:12]}...) | {len(root.findall(\"addon\"))} addons')
+    for a in root.findall('addon'):
+        print(f'  - {a.get(\"id\")}: {a.get(\"version\")} (ext0={a.findall(\"extension\")[0].get(\"point\")}, icon={a.findtext(\".//assets/icon\")})')
+"
+git -C /mnt/sharedroot/projects/Kanso-Project/repository.kanso pull --ff-only origin main
+git -C /mnt/sharedroot/projects/Kanso-Project/kanso-project.github.io fetch origin main
+git -C /mnt/sharedroot/projects/Kanso-Project/kanso-project.github.io reset --hard origin/main
 ```
-- Use `--dry-run` for metadata + pre-flight validation without committing or pushing, and `--verify-tag vX.Y.Z` to verify GitHub Release assets (`SHA256SUMS.txt`, `MD5SUMS.txt`, and all **4 add-on `.zip`s**: `plugin.video.kanso`, `service.kanso`, `service.subtitles.kanso`, `context.kanso`) plus HTTP 200 CDN availability on `https://kanso-project.github.io/`.
-- If Step 2 pre-flight fails after Step 1 bumped metadata files, revert before re-running:
-  ```bash
-  git checkout -- \
-    plugin.video.kanso/addon.xml \
-    plugin.video.kanso/news.txt \
-    plugin.video.kanso/changelog.txt
-  ```
-- All manual git commits must pass `--no-gpg-sign` (`git commit --no-gpg-sign -m "..."`) and annotated tags `--no-sign`.
 
-## 4. References
-- Pipeline specification: [docs/AUTOMATION.md](../../../docs/AUTOMATION.md)
-- Release gate checklist: [docs/teamwork/REVIEW_PROCESS.md](../../../docs/teamwork/REVIEW_PROCESS.md)
+## 5. Archival Mandate
+
+Archive all Kanso plans and walkthroughs inside private `/mnt/sharedroot/projects/Kanso-Project/development.kanso/plans/YYYY-MM-DD/<subproject>/`, catalog them in `development.kanso/plans/INDEX.md`, commit (`--no-gpg-sign`), and push to `Kanso-Project/development.kanso`.

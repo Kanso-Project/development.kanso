@@ -11,19 +11,20 @@ All projects are standalone repositories under `/mnt/sharedroot/projects/Kanso-P
 - **Infrastructure & Data (`2` repos):**
   - `kanso-project.github.io`: GitHub Pages Kodi repo (`https://kanso-project.github.io/`, `addons.xml`, `addons.xml.md5`, nginx-style `index.html`, ZIP archives).
   - `database.anime.kanso`: Automated 14-source anime mapping/metadata SQLite pipeline (`anime_mappings.db`, `anime_metadata.db`) published via GitHub Releases (`latest` + versioned tags).
-- **Zero-Internal-Dependency Tier 1 Add-ons (`9` repos):**
+- **Zero-Internal-Dependency & Shared Module Add-ons (`10` repos):**
   - `repository.kanso`: `xbmc.addon.repository` pointing to `https://kanso-project.github.io/`.
   - `resource.images.studios.kanso.coloured` / `resource.images.studios.kanso.white`: `kodi.resource.images` (`type="studios"`) packs.
   - `service.kanso.flaresolverr`: `xbmc.service` headless Cloudflare/WAF solver daemon.
   - `service.kanso.megacloud`: `xbmc.service` + `xbmc.python.script` + `xbmc.python.module` (`kanso_megacloud`) dual-mode MegaCloud decryptor (in-process Python module + optional `:4000` HTTP webservice for Otaku/LAN; Omega & Piers).
   - `metadata.anime.kanso`: `xbmc.metadata.scraper.tvshows` + `xbmc.metadata.scraper.movies` + `kodi.context.item` library scraper.
-  - `service.kanso`: `xbmc.service` + `xbmc.python.module` (`kanso_service`) owning background daemon, `62` service settings, and `10` AST-enforced zero-plugin leaf modules (`migration.py`, `metrics.py`, `safe_json.py`, `connectivity.py`, `circuit_breaker.py`, `sqlite_pool.py`, `vfs.py`, `settings_proxy.py`, `http_client.py`, `sync.py`).
+  - `service.kanso`: `xbmc.service` + `xbmc.python.module` (`kanso_service`) owning background daemon, `62` service settings, 4-way `SettingsRouter` (`plugin` + `service` + `subtitles` + `scraper`), and `10` AST-enforced zero-plugin leaf modules (`migration.py`, `metrics.py`, `safe_json.py`, `connectivity.py`, `circuit_breaker.py`, `sqlite_pool.py`, `vfs.py`, `settings_proxy.py`, `http_client.py`, `sync.py`).
+  - `service.scraper.kanso`: `xbmc.service` + `xbmc.python.pluginsource` (`executable`) + `xbmc.python.module` (`lib/kanso`) standalone 6-Torrent + 5-Embed scraper module (CocoScrapers/Umbrella-compatible, bare-Python CLI, opt-in `:5124` HTTP JSON API, `31` settings; `<requires>` `service.kanso`, `service.kanso.megacloud`).
   - `context.kanso`: `kodi.context.item` widget-aware context menu (`ActivateWindow(Videos,...,return)` on Home widgets vs `Container.Update(...)` in `MyVideoNav`, `RunPlugin` for modals, RO `info.db`/`mappings.db`).
   - `service.subtitles.kanso`: `xbmc.subtitle.module` VideoOSD subtitle bridge (`29` subtitle settings).
 - **Flagship Tier 2 Video Add-on (`1` repo):**
-  - `plugin.video.kanso`: `xbmc.python.pluginsource` (`<requires>` `service.kanso`, `context.kanso`, `service.subtitles.kanso`).
+  - `plugin.video.kanso`: `xbmc.python.pluginsource` (`<requires>` `service.kanso`, `service.kanso.megacloud`, `service.scraper.kanso`, `context.kanso`, `service.subtitles.kanso`).
 
-**Acyclic Dependency Invariant (`C-27`):** Only `plugin.video.kanso/addon.xml` may `<import>` `service.kanso`, `context.kanso`, or `service.subtitles.kanso`. Companion add-ons must NEVER `<import addon="plugin.video.kanso"/>`. Cross-addon IPC uses `kanso.*` window properties, `KANSO_METRIC`, and `kanso.{service,subtitle}_settings_epoch`.
+**Acyclic Dependency Invariant (`C-27`):** Companion add-ons must NEVER `<import addon="plugin.video.kanso"/>` or import `resources.*` from `plugin.video.kanso`. Cross-addon IPC uses `kanso.*` window properties, `KANSO_METRIC`, and `kanso.{service,subtitle,scraper}_settings_epoch`.
 
 ---
 
@@ -33,6 +34,9 @@ Per Kodi Wiki (`Add-on structure`, `Add-on rules`, `About Add-ons`), `kodi-addon
 - Directory name and `addon.xml` `id` MUST match identically, using strictly lowercase `[a-z0-9.-]` with standard prefixes: `plugin.video.*`, `service.*`, `service.subtitles.*`, `context.*`, `metadata.*`, `resource.images.studios.*`, `repository.*`. Never use legacy `script.service.*` for pure services.
 - Include `en_GB` (or `en`) `<summary>`, `<description>`, `<license>`, `<platform>`, `<source>`, and `<assets>` (`icon.png`, optional `fanart.jpg`/`clearlogo.png`/`screenshot`) in `addon.xml`, use `strings.po` (never `strings.xml`), UNIX LF line endings, lowercase asset paths, and zero bundled `.dll`/`.so`/`.pyc` binaries.
 - Every release ZIP must exclude `tests/`, `docs/`, `teamwork/`, `scratch/`, `.git/`, and `__pycache__/` and pass `kodi-addon-checker` + `oxipng -o 4 --strip safe` on staged PNGs.
+- **Extension Ordering for Repository Visibility:** Kodi's `CAddonInfo::MainType()` classifies an add-on by its **first** `<extension>` element and hides `xbmc.python.module`-first add-ons from browsable repository categories (`Services` / `Program add-ons`). Multi-role module add-ons MUST declare `xbmc.service` or `xbmc.python.pluginsource` (`<provides>executable</provides>`) **before** `xbmc.python.module`.
+- **Zero `lib/` Entrypoint Shadowing:** Inside any `<extension point="xbmc.python.module" library="lib"/>` directory, place **only** the namespaced package directory (e.g., `lib/kanso/`). Never place `default.py` or `service.py` inside `lib/` where Kodi's shared `sys.path` can shadow another add-on's entrypoints; place uniquely named root entrypoints (`scraper_default.py`, `scraper_service.py`) at the add-on root instead.
+- **`Textures13.db` Artwork Cache Busting:** Kodi caches `<assets>` (`icon`, `fanart`, `clearlogo`, `poster`) by path/URL and does not refresh them when bytes change at the same filename. Whenever replacing artwork after an initial release, point `<assets>` in `addon.xml` to a new filename/path (e.g., `resources/kanso_{icon,fanart,logo,poster}.png`, retaining legacy root PNGs if tests check them).
 
 ---
 
@@ -53,7 +57,9 @@ Per Kodi Wiki (`Add-on structure`, `Add-on rules`, `About Add-ons`), `kodi-addon
 ## 4. Deployment & 100% GitHub-Native Multi-Channel Release Pipeline
 
 - **Zero Custom Domains / Zero Target Interference:** Releases publish exclusively via tag-based GitHub Actions (`v*` -> `.github/workflows/release.yml` -> `reusable-kodi-release.yml`) to **GitHub Releases** and dispatch `repository_dispatch` (`types: [update]`) to **`repository.kanso`** (`v2.0.0`), which deploys a zero-bloat orphan build to **`https://kanso-project.github.io/`** across 3 SHA-256 verified channels: `repo/` (universal), `omega/` (`minversion="20.9.1" maxversion="21.89.999"`, `.omega.N` URL-safe suffix), and `piers/` (`minversion="21.90.701"`, `.piers.N` URL-safe suffix — never use `+` in versions because Kodi URL-decodes `+` to space).
-- **Release Metadata Parity:** Keep `addon.xml`, `changelog.txt`, and `news.txt` (`=`/`-` dividers `<= 32` chars for `textviewer.xml`) synchronized on every `v*` tag.
+- **Always Roll Versions (No Tag/Version Reuse):** Every release MUST strictly increment the version (e.g., `.omega.N+1` / `.piers.N+1`) and push a new `v*` tag. Never force-overwrite or reuse a published version/tag, and never leave a code fix on a channel branch without rolling its version so Kodi AddonManager always detects an update.
+- **Safe Release Metadata Parity:** Match `<addon\b[^>]*\bversion="[^"]+"` (never a bare `version="..."` regex that can corrupt `<?xml version="1.0"?>`). Keep `addon.xml`, `changelog.txt` (`Changelog v<ver>`), and `news.txt` (`[B]KANSO v<ver>[/B]`, `=`/`-` dividers `<= 32` chars for `textviewer.xml`) synchronized via regex replacement (`re.sub`) and validate `test_cr04_t1_news_txt_and_changelog_release_metadata_format` on each channel branch before pushing tags.
+- **Dependency-Ordered Releases & CI Parity:** Push & release dependency add-ons (`service.scraper.kanso`, `service.kanso`, `service.kanso.megacloud`, `repository.kanso` submodule registration) *before* tagging `plugin.video.kanso`. Include `requirements-dev.txt` (e.g., `beautifulsoup4`) in standalone repos using `reusable-kodi-test.yml` so bare-Python CI runners pass.
 
 ---
 
@@ -63,13 +69,15 @@ Per Kodi Wiki (`Add-on structure`, `Add-on rules`, `About Add-ons`), `kodi-addon
 - **Dual Language Matching:** Route audio/subtitle selectors through `is_language_match()` (BCP 47 `ja`/`en` + ISO 639-2 `jpn`/`eng`); keep `latin-1` last in encoding fallbacks.
 - **Kodi 22 External Subtitle & VFS Contract:** Strip BOM/whitespace to byte 0, validate cues, promote hour-less VTT, reject HTML/JSON stubs with origin fallback, write via `atomic_write_text(..., vfs_path='special://temp/...')`, use `os.listdir()` in `del_subs()`, use per-play `sub_tag` nonces, and skip `del_subs()` on Zero-Wait handoffs.
 - **Sort & Python 3.11–3.14 Hygiene:** Populate `li.setDateTime("YYYY-MM-DDTHH:MM:SS")` (`hasattr`-guarded) and `info['episodes']`. Zero PEP 594 removed stdlib imports; use `ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)` + `TLSVersion` bounds; cooperative `super().__init__()`; `None` sentinels instead of mutable defaults; `control.log()` instead of `print()`; keep `schedule_next_page_prefetch` a no-op.
+- **Lazy-Dispatch Internal Globals (PEP 562 Caveat):** In lazy-dispatch modules (`if not _router_mod.is_lazy_dispatch():`), module `__getattr__` only intercepts external attribute access, NOT bare internal global lookups. Always resolve lazy-only helpers inside functions via `globals().get(name)` + `importlib.import_module(...)` and cover with a lazy-dispatch unit test removing those symbols from `Main.__dict__`.
 
 ---
 
 ## 6. Kodi C++ Settings Schema & Memory Safeguards
 
 - Route all setting reads/writes through centralized accessors (`getBool`, `getInt`, `getStr`, `getNumber`, `*List`) with `try...except Exception:` and pre-C++ coercion. Protect module-load `xbmcaddon.Addon()` with static fallbacks for ZIP-upgrade transients.
-- Declare UI strings strictly within `#30000`–`#30999` (`#31000+` reserved for skins). Use `<level>4</level>` for internal settings, keep zero duplicate IDs, and verify all settings in AST/schema tests.
+- Declare UI strings strictly within `#30000`–`#30999` (`#31000+` reserved for skins; standalone module add-ons like `service.scraper.kanso` may use `#32000`–`#32999`). Use `<level>4</level>` with `help=""` for internal settings, keep zero duplicate IDs, and verify all settings in AST/schema tests.
+- **Removed `<constraints><options>` Migration:** When removing an obsolete option value from `resources/settings.xml` (e.g., `'otaku'` -> `'kanso'`), Kodi C++ rejects the old value on load and returns the default to Python, preventing `getSetting(sid) == 'old'` from matching. Migration shims MUST also inspect and atomically rewrite stale entries in raw `userdata/addon_data/<addon_id>/settings.xml`.
 - **64 KB UTF-8 Window Property Ceiling:** Reject payloads `> 65,536` UTF-8 bytes in `Window(10000)` / `BaseWindow`; divert large payloads to SQLite WAL `cache.db` and truncate `TextViewerXML` at line boundaries (`<= 60,000` B).
 - **Modal Disposal & Non-Folder Flags:** Wrap `doModal()`/`.run()` in `try...finally: dlg.close(); del dlg`; mark modal menu items `isFolder=False, isPlayable=False`; never call `closeAllDialogs()` in `draw_items()`; scale 32-bit `MemoryWatermarkGuard` (`900/2600 MB` on `<= 2.5 GB`; `1152/3400 MB` on `> 2.5 GB`).
 
