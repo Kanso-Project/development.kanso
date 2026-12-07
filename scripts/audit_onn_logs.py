@@ -319,7 +319,11 @@ def compute_metrics_rollup(metric_events):
     widget_totals = []
     interactive_totals = []
     uncached_dir_count = 0
+    excluded_session_routes = 0
     slowest_candidates = []
+    # Blocking playback / modal viewer routes remain open for the entire watch/reading session
+    # and would otherwise distort menu/widget latency rollups by orders of magnitude.
+    _blocking_session_routes = frozenset({'play', 'play_movie', 'change_log'})
 
     for ev in metric_events:
         name = str(ev.get('event') or 'unknown')
@@ -359,6 +363,10 @@ def compute_metrics_rollup(metric_events):
         elif name == 'sub_calibrate':
             sub_calibrations += 1
         elif name == 'route':
+            route_name = str(ev.get('route') or 'unknown')
+            if route_name in _blocking_session_routes:
+                excluded_session_routes += 1
+                continue
             total_ms = ev.get('total_ms')
             if isinstance(total_ms, (int, float)):
                 t_val = float(total_ms)
@@ -369,7 +377,7 @@ def compute_metrics_rollup(metric_events):
                 elif ctx == 'interactive':
                     interactive_totals.append(t_val)
                 slowest_candidates.append({
-                    'route': str(ev.get('route') or 'unknown'),
+                    'route': route_name,
                     'ctx': ctx or 'unknown',
                     'total_ms': int(round(t_val)),
                     'init_ms': int(ev.get('init_ms') or 0),
@@ -429,6 +437,7 @@ def compute_metrics_rollup(metric_events):
             'interactive_count': len(interactive_totals),
             'interactive_avg_total_ms': _avg(interactive_totals),
             'uncached_dir_count': uncached_dir_count,
+            'excluded_session_routes': excluded_session_routes,
             'slowest_routes': slowest_candidates[:5],
         },
     }
@@ -669,11 +678,13 @@ def main(argv=None):
             )
             rt = mr.get('route_timing') or {}
             if rt.get('count', 0) > 0:
+                excl = rt.get('excluded_session_routes', 0)
+                excl_str = f" session_excl={excl}" if excl else ""
                 print(
                     f"  route_timing={rt['count']} avg_total_ms={rt['avg_total_ms']} max_ms={rt['max_total_ms']} "
                     f"widget_avg_ms={rt['widget_avg_total_ms']}({rt['widget_count']}) "
                     f"interactive_avg_ms={rt['interactive_avg_total_ms']}({rt['interactive_count']}) "
-                    f"uncached={rt['uncached_dir_count']}"
+                    f"uncached={rt['uncached_dir_count']}{excl_str}"
                 )
     return 0
 
