@@ -11,9 +11,10 @@ All projects are standalone repositories under `/mnt/sharedroot/projects/Kanso-P
 - **Infrastructure & Data (`2` repos):**
   - `kanso-project.github.io`: GitHub Pages Kodi repo (`https://kanso-project.github.io/`, `addons.xml`, `addons.xml.md5`, nginx-style `index.html`, ZIP archives).
   - `database.anime.kanso`: Automated 14-source anime mapping/metadata SQLite pipeline (`anime_mappings.db`, `anime_metadata.db`) published via GitHub Releases (`latest` + versioned tags).
-- **Zero-Internal-Dependency & Shared Module Add-ons (`10` repos):**
+- **Zero-Internal-Dependency & Shared Module Add-ons (`11` repos):**
   - `repository.kanso`: `xbmc.addon.repository` pointing to `https://kanso-project.github.io/`.
   - `resource.images.studios.kanso.coloured` / `resource.images.studios.kanso.white`: `kodi.resource.images` (`type="studios"`) packs.
+  - `plugin.autowidget.kanso`: `xbmc.python.pluginsource` (`executable video audio`) + `xbmc.service` + `kodi.context.item` standalone Kodi 21/22 dynamic widget rotator, merger, and shortcut manager (adopted from `drinfernoo/plugin.program.autowidget`, LGPL-3.0-or-later; zero reverse Kanso dependency; Omega & Piers).
   - `service.kanso.flaresolverr`: `xbmc.service` headless Cloudflare/WAF solver daemon.
   - `service.kanso.megacloud`: `xbmc.service` + `xbmc.python.script` + `xbmc.python.module` (`kanso_megacloud`) dual-mode MegaCloud decryptor (in-process Python module + optional `:4000` HTTP webservice for Otaku/LAN; Omega & Piers).
   - `metadata.anime.kanso`: `xbmc.metadata.scraper.tvshows` + `xbmc.metadata.scraper.movies` + `kodi.context.item` library scraper.

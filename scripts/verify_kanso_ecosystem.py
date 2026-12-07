@@ -13,6 +13,7 @@ ORDERED_REPOS = (
     'database.anime.kanso',
     'resource.images.studios.kanso.coloured',
     'resource.images.studios.kanso.white',
+    'plugin.autowidget.kanso',
     'service.kanso.flaresolverr',
     'service.kanso.megacloud',
     'metadata.anime.kanso',
