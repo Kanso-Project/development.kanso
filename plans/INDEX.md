@@ -6,6 +6,11 @@ Authoritative historical archive of all Implementation Plans and Walkthroughs fo
 
 ---
 
+## 2026-12-07
+
+### `plugin.autowidget.kanso` (`v1.1.0`)
+- **2026-12-07**: [AutoWidget Merged Dedup Fix, Even-Quota Limiting, Per-Group SWR Cache TTL & Performance Overhaul Plan](2026-12-07/plugin.autowidget.kanso/implementation_plan_2026-12-07_001000.md) & [Walkthrough](2026-12-07/plugin.autowidget.kanso/walkthrough_2026-12-07_001000.md) — Released `plugin.autowidget.kanso` `v1.1.0.omega.1` (`ed502d3`) & `v1.1.0.piers.1` (`9c3c272`): diagnosed & fixed `10.13.0.16` `Trending (Merged)` single-poster collapse (`"" in [""]` on empty `showtitle`) with `O(1)` canonical `DedupeTracker`; implemented dedup-first even-quota merging (`widgets.merge_order` default Interleaved, `widgets.merged_limit` default `60`, plus per-widget overrides); added global `cache.min_ttl_minutes` (default `15m`) + per-Group `cache_ttl` override in Edit Group; hardened always-cached Stale-While-Revalidate (SWR) so Home widgets never blank on refresh or transient upstream errors; added `Refresh AutoWidget Group` context menu (`context_refresh_group.py`) directly under `Add to AutoWidget Group` plus static/merged Refresh & Clear Cache; delivered 5×–10× faster cache reads (compact JSON, pre-cleaned art on write, `os.path.getsize()`, no read-time `.history` writes, atomic `.tmp -> os.replace()`, `O(1)` widget lookup, single-scan `clean()` + orphan cache pruner, balanced 2-worker concurrency, coalesced targeted `kanso.autowidget-{id}-refresh` reloads eliminating `CVideoInfoScanner` warnings); verified `17/17` tests (`0` warnings), `kodi-addon-checker` (`0` problems, `0` warnings), and live CDN SHA-256 ZIPs on `https://kanso-project.github.io/`.
+
 ## 2026-12-06
 
 ### `plugin.autowidget.kanso` (`v1.0.0`) + `repository.kanso`
