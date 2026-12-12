@@ -6,6 +6,11 @@ Authoritative historical archive of all Implementation Plans and Walkthroughs fo
 
 ---
 
+
+## 2026-12-12
+
+### `plugin.autowidget.kanso` (`v1.3.0`)
+- **2026-12-12**: [AutoWidget Instant Cold-Boot & Reload Skin Cache Display (`v1.3.0`) Walkthrough](2026-12-12/plugin.autowidget.kanso/walkthrough_2026-12-12_181500.md) — Released `plugin.autowidget.kanso` `v1.3.0.omega.2` (`e2da20f`) & `v1.3.0.piers.2` (`c36ab77`) from `main` (`2ad652b`): enabled thread-safe `<reuselanguageinvoker>true</reuselanguageinvoker>` with `threading.local()` `directory_session()`, single `xbmcplugin.addDirectoryItems()` batches with `offscreen=True` `ListItem`s, lazy `PIL.Image` & router imports, and lock-free atomic local JSON reads; added Home-load settling grace period (`8s`/`30s`) and Reload Skin burst quiet window (`3s`/`8s` cap) with `None` monotonic sentinels so background workers never starve initial cache rendering; eliminated cold-boot double-reloads (`trigger_reload=False` on startup, skip bumping unchanged static/merged widgets); and upgraded `RefreshService` coalescing to wait per-widget until queued/in-flight paths drain; verified `34/34` tests (`-W default`), Ruff, `compileall`, green CI (`3.11`/`3.12`/`3.13` + `kodi-addon-checker`), and live CDN SHA-256 ZIPs on `https://kanso-project.github.io/`.
 ## 2026-12-07
 
 ### `plugin.video.kanso` (`v1.3.0`) + `service.scraper.kanso` (`v1.2.0`) + `service.kanso` (`v1.1.0`)
