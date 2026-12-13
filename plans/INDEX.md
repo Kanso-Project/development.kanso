@@ -7,6 +7,11 @@ Authoritative historical archive of all Implementation Plans and Walkthroughs fo
 ---
 
 
+## 2026-12-13
+
+### `plugin.video.kanso` (`v1.3.5`)
+- **2026-12-13**: [Exact Per-Episode Batch Pack Size Resolution (`v1.3.5`) Walkthrough](2026-12-13/plugin.video.kanso/walkthrough_2026-12-13_005500.md) — Released `plugin.video.kanso` `v1.3.5` (`2e227dd`, `v1.3.5.omega.1` `843b106`, `v1.3.5.piers.1` `618c708`): added pure-Python HTTPS `.torrent` bencode parser (`resources/lib/ui/torrent_meta.py`) reading `info.files`/`info.length` for cached batch packs missing exact per-episode sizes (cached 7 days in `cache.db`, zero native binaries, zero P2P traffic, zero new domains); captured direct `.torrent` URLs from Nyaa & AnimeTosho, extracted exact `episode_byte_size` from SeaDex file lists, preserved `episode_byte_size`/`torrent_url`/pack metadata across cross-provider dedup, and added real DB `show_ep_count` fallback + unmarked BD/DVD pack detection (`>= 6 GB`); verified `1,635/1,635` tests (`99.85%` function coverage), green Python 3.11/3.12/3.13 release workflows, and live CDN SHA-256 ZIPs on `https://kanso-project.github.io/`.
+
 ## 2026-12-12
 
 ### `plugin.video.kanso` (`v1.3.4`)
