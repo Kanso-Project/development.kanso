@@ -96,15 +96,15 @@ Per Kodi Wiki (`Add-on structure`, `Add-on rules`, `About Add-ons`), `kodi-addon
 
 - Never sleep `> 500ms`; use `waitForAbort(seconds)` and always abort retries/side-effects when `waitForAbort()` returns `True`.
 - **Zero-`soupsieve` BS4:** Never use `.select()` / `.select_one()`; use `.find()` / `.find_all()`.
-- **Domain-Agnostic Scrapers:** Derive origins dynamically (`urlparse`), probe redirects with `Range: bytes=0-0`, batch debrid cache checks, score via `isolate_show_title` / `score_title_candidate`, enforce Tier 0–3 relevance gating, and use `AdaptiveCircuitBreaker` (`get_snapshot()`/`get_failed_mirrors()` hydrated across invokers).
-- **HTTP Transport:** Cast `float(timeout)`, join URLs via `join_url()`, test TCP 443 before 53, use `safe_json()`/`loads_json()`, pass `'returnOnlyCookies': False` to FlareSolverr, refresh OAuth with a 300s buffer, and emit single-line `KANSO_METRIC` markers (`event=route`, `event=scrape_summary`, `event=zero_wait_hit`, etc.).
+- **Domain-Agnostic Scrapers & Upstream Parity:** Never integrate proxy-only redundant scrapers; verify historical commits and upstream (`Goldenfreddy0703/Otaku`) before refactoring scrapers/resolvers. Derive origins dynamically (`urlparse`), probe redirects with `Range: bytes=0-0`, merge `show_pack` into `parallel_process` before one batched `torrentCacheCheck()`, score via `isolate_show_title` / `score_title_candidate`, invoke `expand_sequel_season_aliases()` in both `filter_sources()` and `sortSources()`, enforce Tier 0–3 relevance gating, and use `AdaptiveCircuitBreaker` (`get_snapshot()`/`get_failed_mirrors()` hydrated across invokers).
+- **HTTP Transport & Rate Limiting:** Cast `float(timeout)`, join URLs via `join_url()`, test TCP 443 before 53, use `safe_json()`/`loads_json()`, pass `'returnOnlyCookies': False` to FlareSolverr, fail fast (`<500ms`) on hard Cloudflare IP blocks with Turnstile cooldowns, retry HTTP 429 (`Retry-After` capped to `3s` with jitter), refresh OAuth with a 300s buffer, and emit single-line `KANSO_METRIC` markers (`event=route`, `event=scrape_summary`, `event=zero_wait_hit`, etc.).
 
 ---
 
 ## 9. Hermetic Offline Testing & Verification Gates
 
-- Every test imports `conftest` (offline socket guard + Kodi 21/22 SWIG mocks), adheres to anti-placeholder rules (`test_suite_quality.py`), and enforces `2:1` negative/edge-to-happy coverage on new features.
-- Run per-repo tests + `ruff` + `compileall` + `kodi-addon-checker`, and run the workspace gate from `/mnt/sharedroot/projects/Kanso-Project`:
+- Every test imports `conftest` (offline socket guard + Kodi 21/22 SWIG mocks), adheres to anti-placeholder rules (`test_suite_quality.py`), enforces non-vacuous linter scanned-item floors under `tests/lint/`, runs warning-clean (`-W default`, treating project `DeprecationWarning`/`ResourceWarning` as defects), and enforces `2:1` negative/edge-to-happy coverage on new features.
+- Run per-repo gates (e.g., `python3 scripts/verify_all.py --fail-below 95` enforcing `100%` module / `>= 95%` function coverage in `plugin.video.kanso`, plus `ruff`, `compileall`, and `kodi-addon-checker`), and run the workspace gate from `/mnt/sharedroot/projects/Kanso-Project`:
   ```bash
   python3 /mnt/sharedroot/projects/Kanso-Project/development.kanso/scripts/verify_kanso_ecosystem.py
   ```
