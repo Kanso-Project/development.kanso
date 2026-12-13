@@ -42,9 +42,9 @@ Run from the modified repo root(s) before committing/tagging:
    python3 scripts/e2e_v630_suite.py
    ```
    - Enforces `ruff` (`E9,F63,F7,F82,F811,F405,F541`), `compileall`, strict project warnings-as-errors, `100.0%` module coverage, `>= 95%` function coverage (`1,591+` main tests), and `140` E2E tests.
-   - Before pushing each `omega` / `piers` branch tag, verify release metadata parity on that branch:
+   - After merging `main` into `omega` / `piers`, **never leave unchannelled `<import>` versions** (`1.0.0`, `1.1.1`, `1.2.2`) in `addon.xml` — restore/pin every companion `<import>` to its `.{omega,piers}.N` channel version and run metadata + lockstep validation on each channel branch before tagging:
      ```bash
-     python3 -m pytest -q tests/e2e_v630/suite_cr.py -k "news_txt"
+     python3 -m pytest -q tests/e2e_v630/suite_cr.py -k "news_txt or test_abi_t2_tri_addon_version_lockstep or test_cr04_t1_release_addon_dry_run"
      ```
 2. **Standalone Companion Repos (`service.scraper.kanso`, `service.kanso`, `service.kanso.megacloud`, etc.):**
    ```bash
