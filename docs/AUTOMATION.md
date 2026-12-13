@@ -1,17 +1,44 @@
 # Kanso-Project CI/CD & Release Automation (`docs/AUTOMATION.md`)
 
-## 1. GitHub-Native Release Pipeline
+## 1. Streamlined GitHub-Native Multi-Channel Release Pipeline
 
 Every add-on repository uses tag-driven releases (`v*`) via `.github/workflows/release.yml` (backed by shared reusable workflows in `Kanso-Project/.github`):
 
-1. **Pre-Flight Gate:** Matrix across Python `3.11`, `3.12`, and `3.13` running `ruff`, `compileall`, `pytest`/`unittest`, and `kodi-addon-checker`.
-2. **Asset Optimization & ZIP Packaging:** Copies add-on runtime files into a clean stage directory (excluding `tests/`, `docs/`, `teamwork/`, `scratch/`, `__pycache__/`), runs `oxipng -o 4 --strip safe` on PNGs, builds `<addon_id>-<version>.zip`, and generates `SHA256SUMS.txt` & `MD5SUMS.txt`.
-3. **GitHub Release:** Publishes ZIPs and checksums directly to `https://github.com/Kanso-Project/<repo>/releases/tag/v<version>`.
-4. **Aggregator Dispatch (`repository.kanso` → `kanso-project.github.io`):** `reusable-kodi-release.yml` resolves the target channel (`repo`, `omega`, or `piers` via explicit `channel` input or `+omega`/`+piers` version suffix) and sends a `repository_dispatch` (`types: [update]`) event to `Kanso-Project/repository.kanso`. A concurrency-locked workflow (`kanso-repo-publish`) pins the submodule to the exact release tag, runs `_repo_generator.py` (producing `addons.xml.gz`, `.sha256` sidecars, and clean ZIPs), and deploys a single-commit orphan build to `Kanso-Project/kanso-project.github.io` (`https://kanso-project.github.io/`), keeping git history free of binary ZIP bloat.
+1. **Branch CI (`ci.yml` on `main` only):**
+   - Full Python `3.11`, `3.12`, and `3.13` verification with pip caching (`actions/cache` / `setup-python` `cache: pip`).
+   - `plugin.video.kanso` runs `verify_all.py --fail-below 95 --workers auto` (AST-cached lints + parallel `pytest-xdist` PEP 669 coverage) and `e2e_v630_suite.py` in **parallel jobs** so E2E runtime never stacks on top of unit tests.
+   - Mechanical `omega`/`piers` channel merges do not re-trigger `ci.yml`.
+2. **Fast Tag Release Gate (`release.yml`):**
+   - `plugin.video.kanso` detects whether a channel tag (`.omega.N` / `.piers.N`) has zero code/test diff vs `origin/main`:
+     - **Mechanical channel merge:** runs single-Python `3.12` fast gate (`verify_all.py --fast` + `release_addon.py --dry-run --skip-tests` metadata/`<import>` parity, ~15–20s).
+     - **Bare `vX.Y.Z` tag or diverged channel hotfix:** runs full single-Python `3.12` parallel `verify_all.py --fail-below 95 --workers auto` + `e2e_v630_suite.py`.
+3. **Deterministic Asset Optimization & GitHub Release (`reusable-kodi-release.yml`):**
+   - Copies runtime files into a clean stage directory (excluding `tests/`, `docs/`, `teamwork/`, `scratch/`, `__pycache__/`), optimizes PNGs with `oxipng -o 4 --strip safe`, builds a **deterministic** `<addon_id>-<version>.zip` (fixed ZIP timestamps & sorted entries), and publishes ZIP + `SHA256SUMS.txt` + `MD5SUMS.txt` to GitHub Releases.
+   - **Zero bare-tag `channel=repo` errors:** Bare `vX.Y.Z` tags on `omega`/`piers` add-ons publish to GitHub Releases only and skip `repository.kanso` dispatch (universal/repo add-ons declare explicit `channel: repo`). Tags annotated with `[skip-repo-dispatch]` skip individual dispatch so multi-addon/multi-channel releases publish in a single batch.
+4. **Incremental Batched Aggregator (`repository.kanso` → `kanso-project.github.io`):**
+   - `repository.kanso/.github/workflows/update_modules.yml` accepts both single `update` and batched `batch_update` dispatches (plus `workflow_dispatch` `pins` JSON), committing all updated submodule pointers in **one commit** and **one Pages deploy**.
+   - `repository.kanso/.github/workflows/ci.yml` is **path-filtered** so automated submodule pointer commits never trigger redundant CI runs.
+   - `_repo_generator.py --previous-dir prev_pages --prefer-gh-release` reuses unchanged add-on ZIPs verbatim from the current `kanso-project.github.io` tree and downloads newly released ZIPs directly from GitHub Releases (byte-for-byte SHA-256 parity with GitHub Releases, deterministic local zip fallback when offline), validates `addons.xml.gz` + `.sha256` + ZIPs inline, and deploys a zero-bloat orphan build to `https://kanso-project.github.io/`.
 
 ---
 
-## 2. Automated Dependency & DB Pipelines
+## 2. Unified Workspace Release & Status CLIs
+
+Run from `/mnt/sharedroot/projects/Kanso-Project`:
+- **Workspace & CDN Parity Dashboard:**
+  ```bash
+  python3 development.kanso/scripts/kanso_status.py --cdn
+  ```
+- **Multi-Addon / Multi-Channel Release Orchestrator:**
+  ```bash
+  python3 development.kanso/scripts/kanso_release.py plugin.autowidget.kanso plugin.video.kanso \
+      --bump patch --title "Short Banner" -m "Highlight 1;Highlight 2"
+  ```
+  Automatically runs pre-flight gates, bumps `main`, merges `main -> omega/piers` while preserving channel-pinned `<import>` versions, verifies zero code drift, pushes `[skip-repo-dispatch]` tags, sends **one `batch_update` dispatch** to `repository.kanso`, monitors GitHub Pages (with automatic retry on stall), verifies live CDN ZIPs, and syncs local `repository.kanso`.
+
+---
+
+## 3. Automated Dependency & DB Pipelines
 
 - **Dependabot:** Every repo includes `.github/dependabot.yml` for GitHub Actions updates + auto-merge for minor/patch action bumps.
 - **`database.anime.kanso`:** Runs daily at `06:00 UTC` via `.github/workflows/update-mappings.yml` to harvest all 14 sources, correlate/validate `anime_mappings.db` + `anime_metadata.db`, publish to `latest` + dated release tags, and refresh `README.md` metrics automatically.

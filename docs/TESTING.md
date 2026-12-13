@@ -21,9 +21,9 @@ Every unit, integration, and lint test across all `Kanso-Project` repositories r
 
 Run from `/mnt/sharedroot/projects/Kanso-Project`:
 ```bash
-python3 /mnt/sharedroot/projects/Kanso-Project/scripts/verify_kanso_ecosystem.py
+python3 /mnt/sharedroot/projects/Kanso-Project/development.kanso/scripts/verify_kanso_ecosystem.py
 ```
 
 Per-repo verification:
-- `plugin.video.kanso`: `python3 scripts/verify_all.py --fail-below 95` + `python3 scripts/e2e_suite.py`
+- `plugin.video.kanso`: `python3 scripts/verify_all.py --fail-below 95 --workers auto` (parallel `pytest-xdist` PEP 669 coverage + shared AST lint cache) + `python3 scripts/e2e_v630_suite.py`
 - Companion & leaf repos: `ruff check .`, `python3 -W default -m pytest tests`, `python3 -m compileall -q .`, and `kodi-addon-checker <addon_dir> --branch omega`
