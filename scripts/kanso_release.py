@@ -167,9 +167,34 @@ def replace_addon_xml_version(xml_text: str, addon_id: str, new_ver: str) -> str
     return updated
 
 
-def preserve_channel_imports(main_xml: str, channel_xml: str, addon_id: str, channel_ver: str) -> str:
+def sync_dependency_imports(xml_text: str, dep_versions: dict[str, str]) -> str:
+    """Update <import addon="<dep>" version="..."/> pins for dependencies released in the same batch."""
+    if not dep_versions:
+        return xml_text
+    updated = xml_text
+    for dep_id, dep_ver in dep_versions.items():
+        if not dep_ver:
+            continue
+        pat_a = rf'(<import\b[^>]*\baddon="{re.escape(dep_id)}"[^>]*\bversion=")([^"]+)(")'
+        updated, n = re.subn(pat_a, rf"\g<1>{dep_ver}\g<3>", updated, flags=re.DOTALL)
+        if n == 0:
+            pat_b = rf'(<import\b[^>]*\bversion=")([^"]+)("[^>]*\baddon="{re.escape(dep_id)}")'
+            updated, _ = re.subn(pat_b, rf"\g<1>{dep_ver}\g<3>", updated, flags=re.DOTALL)
+    ET.fromstring(updated)
+    return updated
+
+
+def preserve_channel_imports(
+    main_xml: str,
+    channel_xml: str,
+    addon_id: str,
+    channel_ver: str,
+    dep_versions: dict[str, str] | None = None,
+) -> str:
     """Merge channel version while preserving channel-pinned <import> versions from channel_xml."""
     base = replace_addon_xml_version(channel_xml, addon_id, channel_ver)
+    if dep_versions:
+        base = sync_dependency_imports(base, dep_versions)
     # Also copy updated <news> block from main_xml if present in both (e.g., plugin.autowidget.kanso)
     m_news = re.search(r"<news>.*?</news>", main_xml, flags=re.DOTALL)
     if m_news and "<news>" in base:
@@ -223,11 +248,14 @@ def update_addon_metadata_files(
     title: str,
     bullets: list[str],
     news_style: str,
+    dep_versions: dict[str, str] | None = None,
 ) -> None:
     xml_path = os.path.join(repo_dir, "addon.xml")
     with open(xml_path, "r", encoding="utf-8") as fh:
         raw_xml = fh.read()
     new_xml = replace_addon_xml_version(raw_xml, addon_id, new_ver)
+    if dep_versions:
+        new_xml = sync_dependency_imports(new_xml, dep_versions)
     if news_style == "autowidget" and bullets and "<news>" in new_xml:
         news_items = "\n".join(f"- {b.lstrip('-*• ').strip()}" for b in bullets if b.strip())
         new_xml = re.sub(
@@ -303,6 +331,7 @@ def merge_and_tag_channels(
     title: str,
     bullets: list[str],
     skip_repo_dispatch: bool,
+    channel_dep_versions: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, str]:
     """Merge main -> omega/piers, preserve channel <import> pins, assert 0 code drift, tag."""
     channel_tags: dict[str, str] = {}
@@ -316,10 +345,11 @@ def merge_and_tag_channels(
     main_chg_head = ""
     if spec.get("news_style") == "kanso":
         full_news = run_cmd(["git", "show", "main:news.txt"], cwd=repo_dir).stdout
-        full_chg = run_cmd(["git", "show", "main:changelog.txt"], cwd=repo_dir).stdout
         parts_n = re.split(r"(?m)^={16,}\n\[B\]KANSO v", full_news)
         if len(parts_n) >= 2:
             main_news_head = f"========================\n[B]KANSO v{parts_n[1]}"
+    if os.path.isfile(os.path.join(repo_dir, "changelog.txt")):
+        full_chg = run_cmd(["git", "show", "main:changelog.txt"], cwd=repo_dir).stdout
         parts_c = re.split(r"(?m)^Changelog v", full_chg)
         if len(parts_c) >= 2:
             main_chg_head = f"Changelog v{parts_c[1]}"
@@ -344,7 +374,8 @@ def merge_and_tag_channels(
                 run_cmd(["git", "merge", "--abort"], cwd=repo_dir, check=False)
                 raise RuntimeError(f"Unexpected merge conflicts on {addon_id}/{ch}: {sorted(unexpected)}")
 
-            merged_xml = preserve_channel_imports(main_xml, old_xml, addon_id, ch_ver)
+            ch_deps = (channel_dep_versions or {}).get(ch)
+            merged_xml = preserve_channel_imports(main_xml, old_xml, addon_id, ch_ver, dep_versions=ch_deps)
             with open(os.path.join(repo_dir, "addon.xml"), "w", encoding="utf-8") as fh:
                 fh.write(merged_xml)
 
@@ -358,9 +389,14 @@ def merge_and_tag_channels(
                     with open(os.path.join(repo_dir, "changelog.txt"), "w", encoding="utf-8") as fh:
                         fh.write(ch_chg + old_chg)
             else:
-                for fname in ("news.txt", "changelog.txt"):
-                    if fname in unmerged:
-                        run_cmd(["git", "checkout", "--theirs", fname], cwd=repo_dir)
+                if "news.txt" in unmerged:
+                    run_cmd(["git", "checkout", "--theirs", "news.txt"], cwd=repo_dir)
+                if main_chg_head and os.path.isfile(os.path.join(repo_dir, "changelog.txt")):
+                    ch_chg = main_chg_head.replace(f"Changelog v{base_ver} ", f"Changelog v{ch_ver} ", 1)
+                    with open(os.path.join(repo_dir, "changelog.txt"), "w", encoding="utf-8") as fh:
+                        fh.write(ch_chg + old_chg)
+                elif "changelog.txt" in unmerged:
+                    run_cmd(["git", "checkout", "--theirs", "changelog.txt"], cwd=repo_dir)
 
             # Verify zero code/test drift vs main
             existing_code_paths = [p for p in spec.get("code_paths", ()) if os.path.exists(os.path.join(repo_dir, p))]
@@ -504,6 +540,12 @@ def main() -> int:
     parser.add_argument("--skip-tests", action="store_true", help="Skip local pre-flight test suites.")
     parser.add_argument("--dry-run", action="store_true", help="Validate plan, versions, and pre-flight gates without mutating git or pushing.")
     parser.add_argument("--no-push", action="store_true", help="Commit and tag locally without pushing to origin.")
+    parser.add_argument(
+        "--include-published",
+        action="append",
+        default=[],
+        help="Include an already-released addon:channel:tag target in the batched repository.kanso dispatch and CDN verification.",
+    )
     args = parser.parse_args()
 
     ordered = sorted(dict.fromkeys(args.addons), key=lambda a: ADDON_SPECS[a]["order"])
@@ -547,8 +589,18 @@ def main() -> int:
         print("\n✅ [DRY RUN] All pre-flight gates passed; no commits, tags, or pushes made.")
         return 0
 
-    total_channel_targets = sum(len(item["spec"]["channels"]) for item in plan_items)
+    extra_updates: list[dict] = []
+    for raw_inc in args.include_published:
+        parts = [p.strip() for p in raw_inc.split(":")]
+        if len(parts) != 3 or not all(parts):
+            raise SystemExit(f"Invalid --include-published value {raw_inc!r}; expected addon_id:channel:tag")
+        extra_updates.append({"addon_id": parts[0], "channel": parts[1], "tag": parts[2]})
+
+    total_channel_targets = sum(len(item["spec"]["channels"]) for item in plan_items) + len(extra_updates)
     use_batch_dispatch = total_channel_targets > 1
+
+    released_main_versions: dict[str, str] = {}
+    released_channel_versions: dict[str, dict[str, str]] = {}
 
     for item in plan_items:
         aid = item["addon_id"]
@@ -556,7 +608,9 @@ def main() -> int:
         ver = item["version"]
         spec = item["spec"]
         run_cmd(["git", "checkout", "main"], cwd=repo_dir)
-        update_addon_metadata_files(repo_dir, aid, ver, args.title, bullets, spec["news_style"])
+        update_addon_metadata_files(
+            repo_dir, aid, ver, args.title, bullets, spec["news_style"], dep_versions=released_main_versions
+        )
         run_cmd(["git", "add", "-A"], cwd=repo_dir)
         commit_title = args.title.strip() or f"release v{ver}"
         run_cmd(["git", "commit", "--no-gpg-sign", "-m", f"chore(release): {commit_title} (v{ver})"], cwd=repo_dir)
@@ -565,8 +619,18 @@ def main() -> int:
             tag_msg += "\n\n[skip-repo-dispatch]"
         run_cmd(["git", "tag", "-a", f"v{ver}", "-m", tag_msg, "--no-sign"], cwd=repo_dir)
         item["channel_tags"] = merge_and_tag_channels(
-            repo_dir, aid, ver, spec, args.title, bullets, skip_repo_dispatch=use_batch_dispatch
+            repo_dir,
+            aid,
+            ver,
+            spec,
+            args.title,
+            bullets,
+            skip_repo_dispatch=use_batch_dispatch,
+            channel_dep_versions=released_channel_versions,
         )
+        released_main_versions[aid] = ver
+        for ch, ch_tag in item["channel_tags"].items():
+            released_channel_versions.setdefault(ch, {})[aid] = ch_tag.lstrip("v")
         print(f"  ✓ Committed & tagged {aid}: v{ver} + {list(item['channel_tags'].values())}")
 
     if args.no_push:
@@ -583,7 +647,7 @@ def main() -> int:
         run_cmd(["git", "push", "origin", *refs], cwd=repo_dir, capture=False)
 
     wait_for_addon_releases(plan_items)
-    updates = build_batch_updates_payload(plan_items)
+    updates = extra_updates + build_batch_updates_payload(plan_items)
     if use_batch_dispatch and updates:
         trigger_batch_repository_publish(updates)
     if updates:
