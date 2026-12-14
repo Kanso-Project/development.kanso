@@ -59,9 +59,19 @@ REPO_METADATA = {
         ["kanso", "kodi", "kodi-addon", "flaresolverr", "kodi-omega"],
     ),
     "service.kanso.megacloud": (
-        "Local Megacloud/Vidcloud HTTP solver service (:4000) for Kodi add-ons.",
+        "Dual-mode MegaCloud/Rabbitstream decryptor (kanso_megacloud Python module + optional :4000 HTTP solver).",
         PAGES_URL,
-        ["kanso", "kodi", "kodi-addon", "python", "kodi-omega"],
+        ["kanso", "kodi", "kodi-addon", "python", "kodi-omega", "kodi-piers"],
+    ),
+    "service.scraper.kanso": (
+        "Standalone Kanso anime Torrent & Embed scraper module (CocoScrapers/Umbrella-compatible, CLI & optional local HTTP API).",
+        PAGES_URL,
+        ["kanso", "kodi", "kodi-addon", "anime", "scrapers", "kodi-omega", "kodi-piers"],
+    ),
+    "plugin.autowidget.kanso": (
+        "Kanso AutoWidget — Dynamic Kodi 21 (Omega) & Kodi 22 (Piers) widget rotator, merger, and shortcut manager (adopted from drinfernoo/plugin.program.autowidget).",
+        PAGES_URL,
+        ["kanso", "kodi", "kodi-addon", "kodi-omega", "kodi-piers", "widgets", "autowidget"],
     ),
     "resource.images.studios.kanso.coloured": (
         "Coloured anime production studio icon pack (kodi.resource.images) for Kodi skins and Kanso.",
@@ -74,7 +84,7 @@ REPO_METADATA = {
         ["kanso", "kodi", "kodi-addon", "kodi-resource", "anime"],
     ),
     "database.anime.kanso": (
-        "Automated 14-source anime ID mapping and correlated metadata SQLite database pipeline for Kanso-Project.",
+        "Automated multi-source anime ID mapping and correlated metadata SQLite database pipeline for Kanso-Project.",
         PAGES_URL,
         ["kanso", "anime", "sqlite", "metadata", "kodi"],
     ),
