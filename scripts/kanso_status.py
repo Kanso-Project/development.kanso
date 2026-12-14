@@ -29,7 +29,7 @@ REPOS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("service.kanso.megacloud", ("omega", "piers")),
     ("context.kanso", ("omega", "piers")),
     ("service.subtitles.kanso", ("omega", "piers")),
-    ("metadata.anime.kanso", ("omega",)),
+    ("metadata.anime.kanso", ("omega", "piers")),
     ("service.kanso.flaresolverr", ("omega",)),
     ("resource.images.studios.kanso.coloured", ("repo",)),
     ("resource.images.studios.kanso.white", ("repo",)),

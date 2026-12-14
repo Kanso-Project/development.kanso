@@ -79,7 +79,7 @@ ADDON_SPECS: dict[str, dict] = {
     },
     "metadata.anime.kanso": {
         "order": 26,
-        "channels": ("omega",),
+        "channels": ("omega", "piers"),
         "branch_per_channel": False,
         "news_style": "plain",
     },
@@ -613,7 +613,8 @@ def main() -> int:
         )
         run_cmd(["git", "add", "-A"], cwd=repo_dir)
         commit_title = args.title.strip() or f"release v{ver}"
-        run_cmd(["git", "commit", "--no-gpg-sign", "-m", f"chore(release): {commit_title} (v{ver})"], cwd=repo_dir)
+        if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=repo_dir).returncode != 0:
+            run_cmd(["git", "commit", "--no-gpg-sign", "-m", f"chore(release): {commit_title} (v{ver})"], cwd=repo_dir)
         tag_msg = f"Release v{ver}" + (f": {args.title.strip()}" if args.title.strip() else "")
         if use_batch_dispatch and not spec["branch_per_channel"]:
             tag_msg += "\n\n[skip-repo-dispatch]"

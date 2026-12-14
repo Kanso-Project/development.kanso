@@ -49,9 +49,9 @@ REPO_METADATA = {
         ["kanso", "kodi", "kodi-addon", "subtitles", "kodi-omega", "kodi-piers"],
     ),
     "metadata.anime.kanso": (
-        "Offline-first Kodi TV/Movie anime library metadata scraper and S01E01 filename renamer backed by database.anime.kanso.",
+        "Kodi TV/Movie anime library metadata scraper backed by database.anime.kanso and multi-provider anime APIs.",
         PAGES_URL,
-        ["kanso", "kodi", "kodi-addon", "anime", "metadata-scraper", "kodi-omega"],
+        ["kanso", "kodi", "kodi-addon", "anime", "metadata-scraper", "kodi-omega", "kodi-piers"],
     ),
     "service.kanso.flaresolverr": (
         "Local headless FlareSolverr Kodi service for resolving Cloudflare challenges on-device.",
