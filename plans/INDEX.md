@@ -7,6 +7,11 @@ Authoritative historical archive of all Implementation Plans and Walkthroughs fo
 ---
 
 
+## 2026-12-14
+
+### `database.anime.kanso` (Hybrid Committed `data/*.db` Source Databases + SQLite `api_cache.db`)
+- **2026-12-14**: [Hybrid Committed `data/` Source Databases + SQLite `api_cache.db` Plan](2026-12-14/database.anime.kanso/implementation_plan_2026-12-14_100600.md) & [Walkthrough](2026-12-14/database.anime.kanso/walkthrough_2026-12-14_103511.md) — Removed `data/` from `.gitignore` and committed all 15 cumulative per-service SQLite source databases (`mal_id 1..66,849`, `176 MB` total, every file `< 50 MB`) directly into `Kanso-Project/database.anime.kanso` `main` (`d73203f` -> `913879e`): added lossless zlib `raw_json` BLOB compression (`293 MB -> 176 MB`, `-40%`), atomic `.tmp` writes with deterministic logical `content_sha256` change gating, bulk-feed outage fail-safe preservation, `filler_db` offline rehydration, weekly/`full_seed`/`commit_data` CI commit cadence with `95 MiB` guard, and `v2.9` `README.md` alignment; verified `19/19` unit tests (`-W error::ResourceWarning`), local `validate_mappings.py`, and green live CI run `#49320823845`.
+
 ## 2026-12-13
 
 ### `kanso-ecosystem` (Database `v2.9` Freshness, SQLite `api_cache.db`, Slim `anime_metadata.db` & Smart `service.kanso` Sync)
