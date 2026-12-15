@@ -9,6 +9,9 @@ Authoritative historical archive of all Implementation Plans and Walkthroughs fo
 
 ## 2026-12-14
 
+### `metadata.anime.kanso` (v2.1.0 Title Cleaner, TV/Movie Find Gating & Local Mappings Search)
+- **2026-12-14**: [Mixed-Media Title Cleaner & Find Gating Plan](2026-12-14/metadata.anime.kanso/implementation_plan_2026-12-14_204000.md) & [Walkthrough](2026-12-14/metadata.anime.kanso/walkthrough_2026-12-14_204600.md) — Added `python/lib/kanso_scraper/title_cleaner.py` (`.`/`_` normalization, year extraction, scene/codec/season stripping, structural folder rejection, TV vs Movie hints, and `title_similarity()`), `db_connector.search_local_mappings()`, and strict `find_media()` TV/Movie gating with `>= 0.75` similarity threshold for Movies (`f6cdc75`); verified `13/13` unit tests and released `v2.1.0` to `omega` and `piers`.
+
 ### `metadata.anime.kanso` (v2.0.0 Official Kodi Scraper Rewrite & `piers` Promotion)
 - **2026-12-14**: [Official Kodi Scraper Rewrite Plan](2026-12-14/metadata.anime.kanso/implementation_plan_2026-12-14_175125.md) & [Walkthrough](2026-12-14/metadata.anime.kanso/walkthrough_2026-12-14_180900.md) — Rewrote `Kanso-Project/metadata.anime.kanso` (`v2.0.0`, `55d2a4e`) to match Team Kodi's official TMDB Python scraper architecture (`python/scraper_tvshows.py`, `python/scraper_movies.py`, `python/lib/kanso_scraper/`), pure Kodi 20+/21+ `InfoTagVideo`, `PathSpecificSettings`, JSON `episodeguide`, `uniqueIDs` library refresh, `year`-aware AniList search, `<settings version="1">` + `strings.po`, and multi-provider NFO parsing; removed legacy Renamer/context-menu files; promoted `metadata.anime.kanso` to both `omega` and `piers` channels across `kanso_release.py`, `kanso_status.py`, `sync_github_org.py`, and `repository.kanso` (`bec9a9d`); verified `9/9` unit tests and `verify_kanso_ecosystem.py`.
 
