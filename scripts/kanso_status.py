@@ -18,26 +18,15 @@ import sys
 import urllib.request
 import xml.etree.ElementTree as ET
 
-KANSO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-CDN_BASE = "https://kanso-project.github.io"
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
 
-REPOS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("plugin.video.kanso", ("omega", "piers")),
-    ("plugin.autowidget.kanso", ("omega", "piers")),
-    ("service.kanso", ("omega", "piers")),
-    ("service.scraper.kanso", ("omega", "piers")),
-    ("service.kanso.megacloud", ("omega", "piers")),
-    ("context.kanso", ("omega", "piers")),
-    ("service.subtitles.kanso", ("omega", "piers")),
-    ("metadata.anime.kanso", ("omega", "piers")),
-    ("service.kanso.flaresolverr", ("omega",)),
-    ("resource.images.studios.kanso.coloured", ("repo",)),
-    ("resource.images.studios.kanso.white", ("repo",)),
-    ("repository.kanso", ("repo",)),
-    ("database.anime.kanso", ()),
-    ("development.kanso", ()),
-    (".github", ()),
-    ("kanso-project.github.io", ()),
+from _workspace import CDN_BASE, ECOSYSTEM_REPOS, resolve_workspace_root  # noqa: E402
+
+KANSO_ROOT = str(resolve_workspace_root())
+REPOS: tuple[tuple[str, tuple[str, ...]], ...] = tuple(
+    (spec.name, spec.channels) for spec in ECOSYSTEM_REPOS
 )
 
 
@@ -174,15 +163,36 @@ def render_table(rows: list[dict], include_cdn: bool = False) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Kanso-Project workspace status & channel parity dashboard.")
+    parser.add_argument("--workspace-dir", default=None, help="Explicit workspace root containing development.kanso/.")
     parser.add_argument("--cdn", action="store_true", help="Also query live https://kanso-project.github.io/ channel versions.")
+    parser.add_argument("--hygiene", action="store_true", help="Also print a concise static portability & anti-drift summary.")
     parser.add_argument("--json", dest="as_json", action="store_true", help="Emit JSON output.")
     args = parser.parse_args()
 
-    rows = collect_status(KANSO_ROOT, include_cdn=args.cdn)
+    root = str(resolve_workspace_root(args.workspace_dir))
+    rows = collect_status(root, include_cdn=args.cdn)
+    hygiene_summary = None
+    if args.hygiene:
+        import verify_kanso_ecosystem  # noqa: PLC0415
+
+        rep = verify_kanso_ecosystem.run_static_gates(verify_kanso_ecosystem.Path(root))
+        hygiene_summary = {
+            "failures": len(rep.failures),
+            "warnings": len(rep.warnings),
+            "pragmas": rep.pragma_count,
+        }
+
     if args.as_json:
-        print(json.dumps(rows, indent=2))
+        payload = {"repos": rows, "hygiene": hygiene_summary} if args.hygiene else rows
+        print(json.dumps(payload, indent=2))
     else:
         print(render_table(rows, include_cdn=args.cdn))
+        if hygiene_summary is not None:
+            print(
+                f"\nPortability & Anti-Drift Summary: "
+                f"failures={hygiene_summary['failures']} warnings={hygiene_summary['warnings']} "
+                f"pragmas={hygiene_summary['pragmas']}"
+            )
     return 0
 
 

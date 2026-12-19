@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 """Synchronize GitHub repository descriptions, homepages, topics, and labels for Kanso-Project."""
 
+import os
 import subprocess
 import sys
 
-ORG = "Kanso-Project"
-PAGES_URL = "https://kanso-project.github.io/"
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from _workspace import CDN_BASE, ECOSYSTEM_REPOS, GH_ORG  # noqa: E402
+
+ORG = GH_ORG
+PAGES_URL = f"{CDN_BASE}/"
 
 REPO_METADATA = {
     ".github": (
@@ -14,9 +21,9 @@ REPO_METADATA = {
         ["kanso", "kodi", "github-actions", "ci-cd"],
     ),
     "development.kanso": (
-        "Private Kanso-Project workspace governance, cross-repo docs, automation scripts, source artwork, and agent skills.",
-        "",
-        ["kanso", "kodi", "development", "tooling"],
+        "Public Kanso-Project workspace governance, cross-repo docs, automation scripts, source artwork, and shared agent skills.",
+        PAGES_URL,
+        ["kanso", "kodi", "development", "tooling", "governance"],
     ),
     "kanso-project.github.io": (
         "GitHub Pages CDN hosting the Kanso-Project multi-channel (repo/omega/piers) Kodi repository.",
@@ -110,7 +117,14 @@ def _run(cmd: list[str]) -> bool:
 
 
 def main() -> int:
-    for repo, (desc, homepage, topics) in REPO_METADATA.items():
+    expected = {spec.name for spec in ECOSYSTEM_REPOS}
+    missing = sorted(expected - set(REPO_METADATA))
+    if missing:
+        sys.stderr.write(f"[ERROR] REPO_METADATA missing registered repos: {', '.join(missing)}\n")
+        return 1
+    for spec in ECOSYSTEM_REPOS:
+        repo = spec.name
+        desc, homepage, topics = REPO_METADATA[repo]
         full = f"{ORG}/{repo}"
         edit_cmd = ["gh", "repo", "edit", full, "--description", desc]
         if homepage:

@@ -6,42 +6,32 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
-DEV_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-KANSO_ROOT = os.path.abspath(os.path.join(DEV_ROOT, ".."))
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
 
-ADDON_XML_PATHS = (
-    "repository.kanso/repo/repository.kanso/addon.xml",
-    "resource.images.studios.kanso.coloured/addon.xml",
-    "resource.images.studios.kanso.white/addon.xml",
-    "service.kanso.flaresolverr/addon.xml",
-    "service.kanso.megacloud/addon.xml",
-    "metadata.anime.kanso/addon.xml",
-    "service.kanso/addon.xml",
-    "context.kanso/addon.xml",
-    "service.subtitles.kanso/addon.xml",
-    "service.scraper.kanso/addon.xml",
-    "plugin.video.kanso/addon.xml",
+from _workspace import ECOSYSTEM_REPOS, resolve_workspace_root  # noqa: E402
+
+KANSO_ROOT = str(resolve_workspace_root())
+DEV_ROOT = os.path.join(KANSO_ROOT, "development.kanso")
+
+ADDON_XML_PATHS = tuple(
+    f"{spec.name}/{spec.addon_xml_rel}"
+    for spec in ECOSYSTEM_REPOS
+    if spec.has_addon_xml and spec.name != "plugin.autowidget.kanso"
 )
 
-SCAN_REPOS = (
-    "database.anime.kanso",
-    "resource.images.studios.kanso.coloured",
-    "resource.images.studios.kanso.white",
-    "service.kanso.flaresolverr",
-    "service.kanso.megacloud",
-    "metadata.anime.kanso",
-    "service.kanso",
-    "context.kanso",
-    "service.subtitles.kanso",
-    "service.scraper.kanso",
-    "plugin.video.kanso",
-    "repository.kanso",
+SCAN_REPOS = tuple(
+    spec.name
+    for spec in ECOSYSTEM_REPOS
+    if spec.kind in ("data", "resource", "addon", "repository") and spec.name != "plugin.autowidget.kanso"
 )
 
 SKIP_DIRS = frozenset({".git", "__pycache__", ".pytest_cache", ".ruff_cache", "dist_pages", "omega", "piers", "repo"})
+_LEGACY_ORG_PREFIX = "RPDevs-" + "Builds/"
 FORBIDDEN_PATTERNS = (
     (re.compile(r"trans-goku", re.I), "Legacy trans-goku reference"),
-    (re.compile(r"RPDevs-Builds/(?:plugin\.video\.kanso|script\.service\.megacloud)", re.I), "Broken legacy RPDevs-Builds link"),
+    (re.compile(_LEGACY_ORG_PREFIX + r"(?:plugin\.video\.kanso|script\.service\.megacloud)", re.I), "Broken legacy upstream path link"),
     (re.compile(r"iamrp\.dev", re.I), "Legacy iamrp.dev reference"),
 )
 

@@ -1,101 +1,763 @@
 #!/usr/bin/env python3
-"""Master bottom-up verification gate for all Kanso-Project repositories."""
+"""Master bottom-up verification, portability, and anti-drift gate for Kanso-Project.
 
+Runs:
+  1. Static portability & anti-drift gates across all present editable repositories:
+     - Local-path, workstation, and RFC 1918 private-host leak scan (tracked files only)
+     - AGENTS.md & WORKSPACE_AGENTS.md byte budget (WARN > 19,500 B, FAIL > 22,000 B)
+     - Relative Markdown link integrity (fenced/inline code stripped, directory links supported)
+     - Multi-channel matrix parity across repository.kanso (.gitmodules/ls-tree),
+       WORKSPACE_AGENTS.md, development.kanso/AGENTS.md, and .github/profile/README.md
+     - addon.xml version vs. top changelog header (changelog.txt & CHANGELOG.md)
+     - Per-repo LICENSE / LICENSE.txt parity
+     - .agents/skills/*/SKILL.md YAML frontmatter validation (name + description)
+     - Stateless text-file hygiene (LF, no UTF-8 BOM, mode 0644) on all tracked
+       changelog.txt, CHANGELOG.md, LICENSE, and LICENSE.txt files
+     - Advisories: root AGENTS.md router wiring, release ZIP exclusion parity,
+       strings.po slot utilization, and kodi-addon-checker (when installed)
+  2. Per-repository test/lint/compileall verification gates (unless --checks-only).
+"""
+
+from __future__ import annotations
+
+import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
 
-KANSO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
 
-ORDERED_REPOS = (
-    'database.anime.kanso',
-    'resource.images.studios.kanso.coloured',
-    'resource.images.studios.kanso.white',
-    'plugin.autowidget.kanso',
-    'service.kanso.flaresolverr',
-    'service.kanso.megacloud',
-    'metadata.anime.kanso',
-    'service.kanso',
-    'context.kanso',
-    'service.subtitles.kanso',
-    'service.scraper.kanso',
-    'plugin.video.kanso',
-    'repository.kanso',
-    'kanso-project.github.io',
+from _workspace import (  # noqa: E402
+    ECOSYSTEM_REPO_MAP,
+    ECOSYSTEM_REPOS,
+    ROUTER_REL_PATH,
+    RepoSpec,
+    resolve_workspace_root,
 )
 
-NON_ADDON_REPOS = frozenset({'database.anime.kanso', 'kanso-project.github.io'})
+AGENTS_SOFT_BYTES = 19_500
+AGENTS_HARD_BYTES = 22_000
+ALLOW_PRAGMA = "# portability-lint: " + "allow"
+
+# Build leak patterns from split fragments so this linter never self-flags.
+_OCT = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
+LEAK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("mnt_sharedroot", re.compile("/mnt/" + "sharedroot")),
+    ("home_user", re.compile("/ho" + r"me/[A-Za-z0-9._-]+/")),
+    ("macos_users", re.compile("/Us" + r"ers/[A-Za-z0-9._-]+/")),
+    ("win_users", re.compile("C:\\\\" + "Us" + "ers\\\\")),
+    ("workstation_user", re.compile(r"\b" + "llm" + r"user\b")),
+    (
+        "rfc1918_ip",
+        re.compile(
+            rf"(?<![\d.])(?:10\.{_OCT}\.{_OCT}\.{_OCT}"
+            rf"|192\.168\.{_OCT}\.{_OCT}"
+            rf"|172\.(?:1[6-9]|2\d|3[01])\.{_OCT}\.{_OCT})(?![\d.])"
+        ),
+    ),
+    ("legacy_archive_path", re.compile("RPDevs-" + "Builds/")),
+    ("private_dev_repo", re.compile("pri" + r"vate[^\n]{0,40}development\.kanso", re.IGNORECASE)),
+)
+
+_FENCE_RE = re.compile(r"(^|\n)([`~]{3,})[^\n]*\n.*?\n\2[ \t]*(?=\n|$)", re.DOTALL)
+_INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
+_MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+_CHANNEL_SUFFIX_RE = re.compile(r"\.(?:omega|piers)\.\d+$")
+_ZIP_REQUIRED_EXCLUDES = ("AGENTS.md", "WORKSPACE_AGENTS.md", "AGENTS.local.md", ".agents", ".gemini")
+_HYGIENE_BASENAMES = frozenset({"changelog.txt", "CHANGELOG.md", "LICENSE", "LICENSE.txt"})
+_MSGCTXT_ID_RE = re.compile(r'^msgctxt\s+"#(\d+)"\s*$')
+
+_CL_PATTERNS = (
+    re.compile(r"^\s*##\s*\[\s*v?(\d+\.\d+\.\d+(?:\.(?:omega|piers)\.\d+)?)\s*\]"),
+    re.compile(r"^\s*\[B\]\s*v?(\d+\.\d+\.\d+(?:\.(?:omega|piers)\.\d+)?)\s*\[/B\]", re.IGNORECASE),
+    re.compile(r"^\s*Changelog\s+v?(\d+\.\d+\.\d+(?:\.(?:omega|piers)\.\d+)?)\b", re.IGNORECASE),
+    re.compile(r"^\s*v(\d+\.\d+\.\d+(?:\.(?:omega|piers)\.\d+)?)\b"),
+)
 
 
-def _run_step(cmd, cwd):
-    res = subprocess.run(cmd, cwd=cwd, check=False)
+@dataclass
+class GateReport:
+    failures: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    infos: list[str] = field(default_factory=list)
+    pragma_count: int = 0
+
+    def ok(self) -> bool:
+        return not self.failures
+
+
+def _git_output(repo_dir: Path, *args: str) -> tuple[int, str]:
+    proc = subprocess.run(
+        ["git", "-C", str(repo_dir), *args],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    return proc.returncode, proc.stdout
+
+
+def git_tracked_files(repo_dir: Path) -> list[str]:
+    rc, out = _git_output(repo_dir, "ls-files")
+    if rc != 0:
+        return []
+    return [line for line in out.splitlines() if line]
+
+
+def git_tracked_modes(repo_dir: Path) -> list[tuple[str, str]]:
+    rc, out = _git_output(repo_dir, "ls-files", "-s")
+    if rc != 0:
+        return []
+    rows: list[tuple[str, str]] = []
+    for line in out.splitlines():
+        parts = line.split(None, 3)
+        if len(parts) == 4:
+            rows.append((parts[0], parts[3]))
+    return rows
+
+
+def _is_leak_scan_target(rel_path: str) -> bool:
+    if rel_path in ("AGENTS.md", "WORKSPACE_AGENTS.md", "README.md", "changelog.txt", "CHANGELOG.md"):
+        return True
+    if rel_path.startswith("docs/") and rel_path.endswith(".md"):
+        return True
+    if rel_path.startswith("plans/") and rel_path.endswith(".md"):
+        return True
+    if rel_path.startswith(".agents/skills/") and rel_path.endswith(".md"):
+        return True
+    if rel_path.startswith("profile/") and rel_path.endswith(".md"):
+        return True
+    if rel_path.startswith(".github/") and rel_path.endswith((".md", ".yml", ".yaml")):
+        return True
+    if rel_path.startswith("scripts/") and rel_path.endswith(".py"):
+        return True
+    if rel_path.startswith("repo/") and rel_path.endswith(("/changelog.txt", "/CHANGELOG.md")):
+        return True
+    return False
+
+
+def _is_link_scan_target(rel_path: str) -> bool:
+    if rel_path in ("AGENTS.md", "WORKSPACE_AGENTS.md", "README.md"):
+        return True
+    if rel_path.startswith(("docs/", "profile/")) and rel_path.endswith(".md"):
+        return True
+    return False
+
+
+def check_portability_leaks(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
+    for spec in ECOSYSTEM_REPOS:
+        if spec.is_pages_cdn or spec.name not in tracked_map:
+            continue
+        repo_dir = workspace_root / spec.name
+        for rel in sorted(tracked_map[spec.name]):
+            if not _is_leak_scan_target(rel):
+                continue
+            fpath = repo_dir / rel
+            if not fpath.is_file():
+                continue
+            text = fpath.read_text(encoding="utf-8", errors="replace")
+            for lineno, line in enumerate(text.splitlines(), 1):
+                if ALLOW_PRAGMA in line:
+                    report.pragma_count += 1
+                    continue
+                for label, rx in LEAK_PATTERNS:
+                    if rx.search(line):
+                        report.failures.append(
+                            f"[LEAK:{label}] {spec.name}/{rel}:{lineno}"
+                        )
+
+
+def check_agents_budget(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
+    for spec in ECOSYSTEM_REPOS:
+        if spec.is_pages_cdn or spec.name not in tracked_map:
+            continue
+        repo_dir = workspace_root / spec.name
+        for fname in ("AGENTS.md", "WORKSPACE_AGENTS.md"):
+            if fname not in tracked_map[spec.name]:
+                continue
+            fpath = repo_dir / fname
+            if not fpath.is_file():
+                continue
+            size = fpath.stat().st_size
+            if size > AGENTS_HARD_BYTES:
+                report.failures.append(
+                    f"[SIZE] {spec.name}/{fname} is {size:,} B (hard cap {AGENTS_HARD_BYTES:,} B)"
+                )
+            elif size > AGENTS_SOFT_BYTES:
+                report.warnings.append(
+                    f"[SIZE] {spec.name}/{fname} is {size:,} B (soft cap {AGENTS_SOFT_BYTES:,} B)"
+                )
+
+
+def _strip_code_from_markdown(text: str) -> str:
+    no_fences = _FENCE_RE.sub("\n", text)
+    return _INLINE_CODE_RE.sub("", no_fences)
+
+
+def _target_exists_in_tracked(cand: str, tracked: set[str]) -> bool:
+    if not cand:
+        return True
+    cleaned = cand.rstrip("/")
+    if cleaned in tracked:
+        return True
+    prefix = cleaned + "/"
+    return any(item.startswith(prefix) for item in tracked)
+
+
+def check_relative_links(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
+    for spec in ECOSYSTEM_REPOS:
+        if spec.is_pages_cdn or spec.name not in tracked_map:
+            continue
+        repo_dir = workspace_root / spec.name
+        for rel in sorted(tracked_map[spec.name]):
+            if not _is_link_scan_target(rel):
+                continue
+            fpath = repo_dir / rel
+            if not fpath.is_file():
+                continue
+            cleaned = _strip_code_from_markdown(fpath.read_text(encoding="utf-8", errors="replace"))
+            base_dir = PurePosixPath(rel).parent
+            for raw_target in _MD_LINK_RE.findall(cleaned):
+                t = raw_target.strip()
+                if not t or t.startswith(("http://", "https://", "mailto:", "#", "file://", "plugin://")):
+                    continue
+                if t.startswith("<") and ">" in t:
+                    t = t[1 : t.index(">")].strip()
+                else:
+                    t = re.split(r'\s+["\']', t, maxsplit=1)[0].strip()
+                t = t.split("#", 1)[0].split("?", 1)[0].strip()
+                if not t:
+                    continue
+
+                parts = list(base_dir.parts) + list(PurePosixPath(t).parts)
+                norm: list[str] = []
+                up = 0
+                for part in parts:
+                    if part in ("", "."):
+                        continue
+                    if part == "..":
+                        if norm:
+                            norm.pop()
+                        else:
+                            up += 1
+                    else:
+                        norm.append(part)
+
+                if up == 0:
+                    cand = "/".join(norm)
+                    if not _target_exists_in_tracked(cand, tracked_map[spec.name]):
+                        report.failures.append(f"[LINK] {spec.name}/{rel} -> broken relative link {raw_target!r}")
+                elif up == 1 and norm and norm[0] in tracked_map:
+                    sib = norm[0]
+                    cand = "/".join(norm[1:])
+                    if not _target_exists_in_tracked(cand, tracked_map[sib]):
+                        report.failures.append(f"[LINK] {spec.name}/{rel} -> broken cross-repo link {raw_target!r}")
+                else:
+                    report.failures.append(f"[LINK] {spec.name}/{rel} -> unresolved link {raw_target!r}")
+
+
+def derive_live_channels(repo_kanso_dir: Path) -> dict[str, set[str]]:
+    """Derive live repo/omega/piers channel map from .gitmodules + git ls-tree (no submodule checkout needed)."""
+    channels: dict[str, set[str]] = {}
+    gitmodules = repo_kanso_dir / ".gitmodules"
+    if gitmodules.is_file():
+        for line in gitmodules.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = re.match(r"^\s*path\s*=\s*(repo|omega|piers)/([A-Za-z0-9._-]+)\s*$", line)
+            if m:
+                ch, addon_id = m.group(1), m.group(2)
+                channels.setdefault(addon_id, set()).add(ch)
+
+    for ch in ("repo", "omega", "piers"):
+        rc, out = _git_output(repo_kanso_dir, "ls-tree", "HEAD", f"{ch}/")
+        if rc != 0:
+            continue
+        for line in out.splitlines():
+            # Format: "<mode> <type> <sha>\t<path>"
+            if "\t" not in line:
+                continue
+            path = line.split("\t", 1)[1].strip()
+            parts = path.split("/")
+            if len(parts) == 2 and parts[0] == ch and parts[1] != "zips":
+                channels.setdefault(parts[1], set()).add(ch)
+    return channels
+
+
+def _extract_doc_channel_table(md_text: str, known_addons: set[str]) -> dict[str, set[str]]:
+    """Extract repo -> {repo, omega, piers} channel mapping from Markdown table rows."""
+    found: dict[str, set[str]] = {}
+    for line in md_text.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            continue
+        cols = [c.strip() for c in stripped.strip("|").split("|")]
+        if len(cols) < 2:
+            continue
+        repo_col, ch_col = cols[0], cols[1]
+        matched_repo = None
+        for addon in known_addons:
+            if re.search(rf"(?<![A-Za-z0-9._-]){re.escape(addon)}(?![A-Za-z0-9._-])", repo_col):
+                matched_repo = addon
+                break
+        if not matched_repo:
+            continue
+        ch_tokens = set(re.findall(r"\b(repo|omega|piers)\b", ch_col))
+        if ch_tokens:
+            found[matched_repo] = ch_tokens
+    return found
+
+
+def check_channel_matrix(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
+    rk_dir = workspace_root / "repository.kanso"
+    if "repository.kanso" not in tracked_map or not rk_dir.is_dir():
+        return
+    live = derive_live_channels(rk_dir)
+    if not live:
+        report.warnings.append("[CHANNEL] Could not derive live channels from repository.kanso")
+        return
+
+    known_addons = set(live.keys())
+
+    # 1. Compare against ECOSYSTEM_REPOS registry
+    for addon, live_chs in sorted(live.items()):
+        spec = ECOSYSTEM_REPO_MAP.get(addon)
+        if spec is None:
+            report.failures.append(f"[CHANNEL] {addon} present in repository.kanso but missing from ECOSYSTEM_REPOS")
+        elif set(spec.channels) != live_chs:
+            report.failures.append(
+                f"[CHANNEL] ECOSYSTEM_REPOS[{addon}]={sorted(spec.channels)} != live {sorted(live_chs)}"
+            )
+
+    # 2. Compare against governance docs
+    doc_targets = [
+        ("development.kanso", "WORKSPACE_AGENTS.md"),
+        ("development.kanso", "AGENTS.md"),
+        (".github", "profile/README.md"),
+    ]
+    for repo_name, rel in doc_targets:
+        if repo_name not in tracked_map or rel not in tracked_map[repo_name]:
+            continue
+        fpath = workspace_root / repo_name / rel
+        if not fpath.is_file():
+            continue
+        parsed = _extract_doc_channel_table(fpath.read_text(encoding="utf-8", errors="replace"), known_addons)
+        if not parsed:
+            # File does not embed a channel table (e.g., prose catalog); skip unless WORKSPACE_AGENTS or profile/README
+            if rel in ("WORKSPACE_AGENTS.md", "profile/README.md"):
+                report.failures.append(f"[CHANNEL] {repo_name}/{rel} missing channel table")
+            continue
+        for addon, live_chs in sorted(live.items()):
+            doc_chs = parsed.get(addon)
+            if doc_chs is None:
+                report.failures.append(f"[CHANNEL] {repo_name}/{rel} missing channeled repo {addon}")
+            elif doc_chs != live_chs:
+                report.failures.append(
+                    f"[CHANNEL] {repo_name}/{rel} {addon}={sorted(doc_chs)} != live {sorted(live_chs)}"
+                )
+
+
+def extract_top_changelog_version(text: str) -> str | None:
+    """Return the first released version from changelog.txt or CHANGELOG.md (skipping [Unreleased])."""
+    for line in text.splitlines():
+        if re.search(r"\[\s*unreleased\s*\]", line, re.IGNORECASE):
+            continue
+        for rx in _CL_PATTERNS:
+            m = rx.match(line)
+            if m:
+                return _CHANNEL_SUFFIX_RE.sub("", m.group(1))
+    return None
+
+
+def check_addon_version_vs_changelog(
+    workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport
+) -> None:
+    for spec in ECOSYSTEM_REPOS:
+        if spec.is_pages_cdn or spec.name not in tracked_map:
+            continue
+        repo_dir = workspace_root / spec.name
+        xml_path = repo_dir / spec.addon_xml_rel
+        if not xml_path.is_file():
+            if spec.has_addon_xml:
+                report.failures.append(f"[XML] Missing {spec.name}/{spec.addon_xml_rel}")
+            continue
+        try:
+            root = ET.parse(xml_path).getroot()
+        except ET.ParseError as exc:
+            report.failures.append(f"[XML] Malformed {spec.name}/{spec.addon_xml_rel}: {exc}")
+            continue
+
+        addon_id = root.attrib.get("id", "")
+        if addon_id != spec.name:
+            report.failures.append(
+                f"[XML] {spec.name}/{spec.addon_xml_rel} id={addon_id!r} != {spec.name!r}"
+            )
+
+        raw_ver = root.attrib.get("version", "").strip()
+        if not raw_ver:
+            report.failures.append(f"[XML] {spec.name}/{spec.addon_xml_rel} missing version attribute")
+            continue
+        base_ver = _CHANNEL_SUFFIX_RE.sub("", raw_ver)
+
+        cl_candidates = (
+            ["repo/repository.kanso/changelog.txt", "changelog.txt", "CHANGELOG.md"]
+            if spec.name == "repository.kanso"
+            else ["changelog.txt", "CHANGELOG.md"]
+        )
+        found_cls = [repo_dir / rel for rel in cl_candidates if (repo_dir / rel).is_file()]
+        if not found_cls:
+            report.failures.append(f"[CHANGELOG] {spec.name} has addon.xml ({raw_ver}) but is missing changelog.txt/CHANGELOG.md")
+            continue
+
+        for cl_path in found_cls:
+            top_ver = extract_top_changelog_version(cl_path.read_text(encoding="utf-8", errors="replace"))
+            rel_cl = cl_path.relative_to(repo_dir).as_posix()
+            if top_ver is None:
+                report.failures.append(f"[CHANGELOG] {spec.name}/{rel_cl}: could not parse top release version")
+            elif top_ver != base_ver:
+                report.failures.append(
+                    f"[CHANGELOG] {spec.name}/{rel_cl} top={top_ver} != addon.xml version={base_ver}"
+                )
+
+
+def check_licenses(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
+    for spec in ECOSYSTEM_REPOS:
+        if spec.is_pages_cdn or spec.name not in tracked_map:
+            continue
+        tracked = tracked_map[spec.name]
+        if "LICENSE" not in tracked and "LICENSE.txt" not in tracked:
+            expected = "LICENSE.txt" if spec.has_addon_xml else "LICENSE"
+            report.failures.append(f"[LICENSE] {spec.name} missing tracked license file (expected {expected})")
+
+
+def parse_skill_frontmatter(text: str) -> dict[str, str] | None:
+    """Pure-stdlib YAML frontmatter extractor for SKILL.md (supports single-line and block scalars)."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    end_idx = None
+    for idx in range(1, len(lines)):
+        if lines[idx].strip() == "---":
+            end_idx = idx
+            break
+    if end_idx is None:
+        return None
+
+    data: dict[str, str] = {}
+    i = 1
+    while i < end_idx:
+        line = lines[i]
+        if not line.strip() or line.lstrip().startswith("#"):
+            i += 1
+            continue
+        m = re.match(r"^([A-Za-z0-9_-]+)\s*:\s*(.*)$", line)
+        if not m:
+            i += 1
+            continue
+        key, val = m.group(1), m.group(2).strip()
+        if val in ("|", ">", "|-", ">-", "|+", ">+"):
+            block: list[str] = []
+            i += 1
+            while i < end_idx and (lines[i].startswith((" ", "\t")) or not lines[i].strip()):
+                block.append(lines[i].strip())
+                i += 1
+            data[key] = " ".join(part for part in block if part).strip()
+        else:
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+                val = val[1:-1].strip()
+            data[key] = val
+            i += 1
+    return data
+
+
+def check_skill_frontmatter(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
+    for spec in ECOSYSTEM_REPOS:
+        if spec.is_pages_cdn or spec.name not in tracked_map:
+            continue
+        repo_dir = workspace_root / spec.name
+        for rel in sorted(tracked_map[spec.name]):
+            if not (rel.startswith(".agents/skills/") and rel.endswith("/SKILL.md")):
+                continue
+            fpath = repo_dir / rel
+            if not fpath.is_file():
+                continue
+            fm = parse_skill_frontmatter(fpath.read_text(encoding="utf-8", errors="replace"))
+            if fm is None:
+                report.failures.append(f"[SKILL] {spec.name}/{rel}: missing or unclosed YAML frontmatter")
+                continue
+            if not fm.get("name"):
+                report.failures.append(f"[SKILL] {spec.name}/{rel}: frontmatter missing non-empty 'name'")
+            if not fm.get("description"):
+                report.failures.append(f"[SKILL] {spec.name}/{rel}: frontmatter missing non-empty 'description'")
+
+
+def check_text_file_hygiene(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
+    """Stateless check on ALL tracked changelog.txt, CHANGELOG.md, LICENSE, LICENSE.txt."""
+    for spec in ECOSYSTEM_REPOS:
+        if spec.is_pages_cdn or spec.name not in tracked_map:
+            continue
+        repo_dir = workspace_root / spec.name
+        for mode, rel in git_tracked_modes(repo_dir):
+            if os.path.basename(rel) not in _HYGIENE_BASENAMES:
+                continue
+            fpath = repo_dir / rel
+            if not fpath.is_file():
+                continue
+            raw = fpath.read_bytes()
+            problems: list[str] = []
+            if raw.startswith(b"\xef\xbb\xbf"):
+                problems.append("UTF-8 BOM")
+            if b"\r\n" in raw:
+                problems.append("CRLF line endings")
+            if mode != "100644":
+                problems.append(f"git mode {mode} != 100644")
+            if problems:
+                report.failures.append(f"[HYGIENE] {spec.name}/{rel}: {', '.join(problems)}")
+
+
+def check_zip_exclusion_parity(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
+    wf_rel = ".github/workflows/reusable-kodi-release.yml"
+    if ".github" not in tracked_map or wf_rel not in tracked_map[".github"]:
+        return
+    wf_path = workspace_root / ".github" / wf_rel
+    if not wf_path.is_file():
+        return
+    txt = wf_path.read_text(encoding="utf-8", errors="replace")
+    missing = [token for token in _ZIP_REQUIRED_EXCLUDES if token not in txt]
+    if missing:
+        report.warnings.append(
+            f"[ZIP-EXCL] .github/{wf_rel} missing explicit exclusions for: {', '.join(missing)}"
+        )
+
+
+def check_root_router_wiring(workspace_root: Path, report: GateReport) -> None:
+    src = workspace_root / ROUTER_REL_PATH
+    dst = workspace_root / "AGENTS.md"
+    if not src.is_file():
+        report.warnings.append(f"[ROUTER] {ROUTER_REL_PATH} does not exist yet")
+        return
+    if dst.is_symlink():
+        target = PurePosixPath(os.readlink(dst).replace("\\", "/"))
+        if target == PurePosixPath(ROUTER_REL_PATH) and dst.exists():
+            report.infos.append(f"[ROUTER] {dst.name} -> {ROUTER_REL_PATH} (symlink ok)")
+            return
+        report.warnings.append(
+            f"[ROUTER] <workspace-root>/AGENTS.md symlink points to {target!s} (expected {ROUTER_REL_PATH})"
+        )
+        return
+    if dst.is_file():
+        if dst.read_bytes() == src.read_bytes():
+            report.infos.append(f"[ROUTER] {dst.name} matches {ROUTER_REL_PATH} (copy ok)")
+        else:
+            report.warnings.append(
+                "[ROUTER] <workspace-root>/AGENTS.md differs from development.kanso/WORKSPACE_AGENTS.md "
+                "(run setup_workspace.py --force-router)"
+            )
+        return
+    report.warnings.append(
+        "[ROUTER] <workspace-root>/AGENTS.md missing (run python3 development.kanso/scripts/setup_workspace.py)"
+    )
+
+
+def audit_strings_po(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> dict[str, dict]:
+    """Count active msgctxt '#NNNNN' entries per repo (ignoring msgid '' headers and #~ obsoletes)."""
+    summary: dict[str, dict] = {}
+    for spec in ECOSYSTEM_REPOS:
+        if spec.is_pages_cdn or spec.name not in tracked_map:
+            continue
+        repo_dir = workspace_root / spec.name
+        po_files = [
+            rel
+            for rel in sorted(tracked_map[spec.name])
+            if rel.endswith("/strings.po") and not rel.startswith(("omega/", "piers/", "repo/"))
+        ]
+        if not po_files:
+            continue
+        # Prefer en_gb canonical strings.po for slot utilization summary
+        en_po = next((r for r in po_files if "en_gb" in r.lower()), po_files[0])
+        counts_30k = 0
+        counts_32k = 0
+        other = 0
+        seen: set[int] = set()
+        dups: list[int] = []
+        for line in (repo_dir / en_po).read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("#~"):
+                continue
+            m = _MSGCTXT_ID_RE.match(line.strip())
+            if not m:
+                continue
+            sid = int(m.group(1))
+            if sid in seen:
+                dups.append(sid)
+            else:
+                seen.add(sid)
+            if 30000 <= sid <= 30999:
+                counts_30k += 1
+            elif 32000 <= sid <= 32999:
+                counts_32k += 1
+            else:
+                other += 1
+        summary[spec.name] = {
+            "file": en_po,
+            "total": len(seen),
+            "30k": counts_30k,
+            "32k": counts_32k,
+            "other": other,
+            "duplicates": dups,
+        }
+        if dups:
+            report.warnings.append(f"[STRINGS] {spec.name}/{en_po} duplicate IDs: {dups}")
+        else:
+            report.infos.append(
+                f"[STRINGS] {spec.name}: {len(seen)} IDs (30k={counts_30k}, 32k={counts_32k})"
+            )
+    return summary
+
+
+def run_kodi_addon_checker(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
+    checker = shutil.which("kodi-addon-checker")
+    if not checker:
+        report.infos.append("[CHECKER] kodi-addon-checker not installed (advisory skipped)")
+        return
+    for spec in ECOSYSTEM_REPOS:
+        if not spec.has_addon_xml or spec.name not in tracked_map:
+            continue
+        target = (
+            workspace_root / spec.name / "repo" / "repository.kanso"
+            if spec.name == "repository.kanso"
+            else workspace_root / spec.name
+        )
+        proc = subprocess.run([checker, str(target)], text=True, capture_output=True, check=False)
+        if proc.returncode != 0:
+            report.warnings.append(f"[CHECKER] kodi-addon-checker reported issues in {spec.name}")
+        else:
+            report.infos.append(f"[CHECKER] {spec.name}: pass")
+
+
+def run_static_gates(workspace_root: Path) -> GateReport:
+    report = GateReport()
+    tracked_map: dict[str, set[str]] = {}
+    for spec in ECOSYSTEM_REPOS:
+        if spec.is_pages_cdn:
+            continue
+        repo_dir = workspace_root / spec.name
+        if (repo_dir / ".git").exists():
+            tracked_map[spec.name] = set(git_tracked_files(repo_dir))
+
+    check_portability_leaks(workspace_root, tracked_map, report)
+    check_agents_budget(workspace_root, tracked_map, report)
+    check_relative_links(workspace_root, tracked_map, report)
+    check_channel_matrix(workspace_root, tracked_map, report)
+    check_addon_version_vs_changelog(workspace_root, tracked_map, report)
+    check_licenses(workspace_root, tracked_map, report)
+    check_skill_frontmatter(workspace_root, tracked_map, report)
+    check_text_file_hygiene(workspace_root, tracked_map, report)
+    check_zip_exclusion_parity(workspace_root, tracked_map, report)
+    check_root_router_wiring(workspace_root, report)
+    audit_strings_po(workspace_root, tracked_map, report)
+    run_kodi_addon_checker(workspace_root, tracked_map, report)
+    return report
+
+
+def _run_step(cmd: list[str], cwd: Path) -> bool:
+    res = subprocess.run(cmd, cwd=str(cwd), check=False)
     return res.returncode == 0
 
 
-def verify_repository(repo_name: str) -> bool:
-    repo_path = os.path.join(KANSO_ROOT, repo_name)
-    if not os.path.exists(repo_path):
-        sys.stdout.write(f"[SKIP] {repo_name} (not yet staged)\n")
+def verify_repository_tests(workspace_root: Path, spec: RepoSpec) -> bool:
+    repo_path = workspace_root / spec.name
+    if not repo_path.is_dir():
+        sys.stdout.write(f"[SKIP] {spec.name} (not yet staged)\n")
+        return True
+    if spec.is_pages_cdn or spec.kind == "org":
         return True
 
-    if repo_name not in NON_ADDON_REPOS:
-        addon_xml = (
-            os.path.join(repo_path, 'repo', 'repository.kanso', 'addon.xml')
-            if repo_name == 'repository.kanso'
-            else os.path.join(repo_path, 'addon.xml')
-        )
-        if not os.path.isfile(addon_xml):
-            sys.stderr.write(f"[FAIL] Missing addon.xml in {repo_name}\n")
-            return False
-        root = ET.parse(addon_xml).getroot()
-        if root.attrib.get('id') != repo_name:
-            sys.stderr.write(
-                f"[FAIL] {repo_name}/addon.xml id={root.attrib.get('id')!r} != directory name {repo_name!r}\n"
-            )
+    verify_script = repo_path / "scripts" / "verify_all.py"
+    if verify_script.is_file():
+        return _run_step([sys.executable, str(verify_script), "--fail-below", "95"], cwd=repo_path)
+
+    ruff_bin = shutil.which("ruff")
+    if ruff_bin and any(repo_path.rglob("*.py")):
+        if not _run_step([ruff_bin, "check", "--select", "E9,F63,F7,F82,F811,F405,F541", "."], cwd=repo_path):
             return False
 
-    verify_script = os.path.join(repo_path, 'scripts', 'verify_all.py')
-    if os.path.isfile(verify_script):
-        if not _run_step([sys.executable, verify_script, '--fail-below', '95'], cwd=repo_path):
-            return False
-    else:
-        ruff_bin = shutil.which('ruff')
-        if ruff_bin:
-            if not _run_step([ruff_bin, 'check', '--select', 'E9,F63,F7,F82,F811,F405,F541', '.'], cwd=repo_path):
-                return False
-
-        tests_dir = os.path.join(repo_path, 'tests')
-        if os.path.isdir(tests_dir):
-            pytest_bin = shutil.which('pytest')
-            if pytest_bin:
-                cmd = [sys.executable, '-W', 'default', '-m', 'pytest', 'tests']
-            else:
-                cmd = [sys.executable, '-W', 'default', '-m', 'unittest', 'discover', 'tests']
-            if not _run_step(cmd, cwd=repo_path):
-                return False
-
-        if not _run_step([sys.executable, '-m', 'compileall', '-q', '-x', r'py2_raise\.py', '.'], cwd=repo_path):
+    tests_dir = repo_path / "tests"
+    if tests_dir.is_dir():
+        if shutil.which("pytest"):
+            cmd = [sys.executable, "-W", "default", "-m", "pytest", "tests"]
+        else:
+            cmd = [sys.executable, "-W", "default", "-m", "unittest", "discover", "tests"]
+        if not _run_step(cmd, cwd=repo_path):
             return False
 
+    if any(repo_path.rglob("*.py")):
+        if not _run_step([sys.executable, "-m", "compileall", "-q", "-x", r"py2_raise\.py", "."], cwd=repo_path):
+            return False
     return True
 
 
-def main() -> int:
-    failed = []
-    for repo in ORDERED_REPOS:
-        if not verify_repository(repo):
-            sys.stderr.write(f"[FAIL] Verification failed on {repo}\n")
-            failed.append(repo)
-        elif os.path.exists(os.path.join(KANSO_ROOT, repo)):
-            sys.stdout.write(f"[PASS] {repo}\n")
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Kanso-Project ecosystem verification & portability gate.")
+    parser.add_argument("--workspace-dir", default=None, help="Explicit workspace root containing development.kanso/.")
+    parser.add_argument(
+        "--checks-only",
+        action="store_true",
+        help="Run static portability, link, channel, changelog, license, skill, and hygiene gates without per-repo test suites.",
+    )
+    parser.add_argument(
+        "--tests-only",
+        action="store_true",
+        help="Run per-repo lint/test/compileall suites without static portability gates.",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        workspace_root = resolve_workspace_root(args.workspace_dir)
+    except RuntimeError as exc:
+        sys.stderr.write(f"[FAIL] {exc}\n")
+        return 1
+
+    failed = False
+
+    if not args.tests_only:
+        report = run_static_gates(workspace_root)
+        for info in report.infos:
+            sys.stdout.write(f"{info}\n")
+        sys.stdout.write(f"[INFO] Inline portability-lint pragmas used: {report.pragma_count}\n")
+        for warn in report.warnings:
+            sys.stdout.write(f"[WARN] {warn}\n")
+        for fail in report.failures:
+            sys.stderr.write(f"[FAIL] {fail}\n")
+        if not report.ok():
+            failed = True
+        else:
+            sys.stdout.write("[PASS] All static portability, link, channel, changelog, license, skill & hygiene gates passed.\n")
+
+    if not args.checks_only:
+        ordered = sorted(ECOSYSTEM_REPOS, key=lambda s: s.verify_order)
+        failed_repos: list[str] = []
+        for spec in ordered:
+            if not verify_repository_tests(workspace_root, spec):
+                sys.stderr.write(f"[FAIL] Test/lint verification failed on {spec.name}\n")
+                failed_repos.append(spec.name)
+            elif (workspace_root / spec.name).is_dir() and not spec.is_pages_cdn and spec.kind != "org":
+                sys.stdout.write(f"[PASS] {spec.name}\n")
+        if failed_repos:
+            sys.stderr.write(f"\nEcosystem test verification failed in: {', '.join(failed_repos)}\n")
+            failed = True
+
     if failed:
-        sys.stderr.write(f"\nEcosystem verification failed in: {', '.join(failed)}\n")
         return 1
     sys.stdout.write("\n[OK] Kanso-Project ecosystem verification complete.\n")
     return 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     raise SystemExit(main())

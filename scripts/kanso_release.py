@@ -45,9 +45,13 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
-KANSO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-GH_ORG = "Kanso-Project"
-CDN_BASE = "https://kanso-project.github.io"
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from _workspace import CDN_BASE, GH_ORG, resolve_workspace_root  # noqa: E402
+
+KANSO_ROOT = str(resolve_workspace_root())
 MAX_DIVIDER_LEN = 32
 
 # Dependency-ordered add-on catalog

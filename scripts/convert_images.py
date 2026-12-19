@@ -5,8 +5,14 @@ import os
 import sys
 from PIL import Image
 
-DEV_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-KANSO_ROOT = os.path.abspath(os.path.join(DEV_ROOT, ".."))
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from _workspace import resolve_workspace_root  # noqa: E402
+
+KANSO_ROOT = str(resolve_workspace_root())
+DEV_ROOT = os.path.join(KANSO_ROOT, "development.kanso")
 IMG_SRC = os.path.join(DEV_ROOT, "images")
 
 

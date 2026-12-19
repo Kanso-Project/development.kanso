@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-scripts/audit_onn_logs.py - Strictly Read-Only ONN 4K Pro Log Auditor
-=====================================================================
-Reads incremental Kodi log bytes from the ONN 4K Pro HTTP tail endpoint
-(HTTP GET http://10.13.0.16:8081/tail?offset=<N>) or a local log file
-(--input) using the cursor recorded in docs/CONCERNS.md.
+scripts/audit_onn_logs.py - Strictly Read-Only Live Kodi Log Auditor
+===================================================================
+Reads incremental Kodi log bytes from a live Kodi test device HTTP tail
+endpoint (HTTP GET http://<device-ip>:8081/tail?offset=<N>, configured via
+--host / KANSO_LOG_HOST / --url) or a local log file (--input) using the
+cursor recorded in docs/CONCERNS.md.
 
 Strictly read-only:
   - Uses HTTP GET only (urllib.request.Request(..., method='GET')).
@@ -21,9 +22,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-DEFAULT_URL = 'http://10.13.0.16:8081/tail'
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from _workspace import resolve_log_url  # noqa: E402
+
 DEFAULT_CONCERNS = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    os.path.dirname(_SCRIPTS_DIR),
     'docs',
     'CONCERNS.md',
 )
@@ -97,9 +103,11 @@ def read_concerns_offset(concerns_path):
     with open(concerns_path, 'r', encoding='utf-8') as f:
         text = f.read()
     m = CURSOR_RE.search(text) or CURSOR_FALLBACK_RE.search(text)
-    if not m:
-        raise ValueError(f"Could not find 'Next review offset' cursor in {concerns_path}")
-    return int(m.group(1))
+    if m:
+        return int(m.group(1))
+    if re.search(r'Next review offset\*{0,2}\s*[:|]\s*\*{0,2}n/a\b', text, re.IGNORECASE):
+        return 0
+    raise ValueError(f"Could not find 'Next review offset' cursor in {concerns_path}")
 
 
 def read_concerns_session_start(concerns_path):
@@ -540,11 +548,12 @@ def analyze_log_text(text, requested_offset=0, x_seek_offset=None, raw_bytes_len
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description='Strictly read-only ONN 4K Pro Kodi log auditor')
+    parser = argparse.ArgumentParser(description='Strictly read-only live Kodi log auditor')
     parser.add_argument('--concerns', default=DEFAULT_CONCERNS, help='Path to docs/CONCERNS.md cursor file')
     parser.add_argument('--offset', type=int, default=None, help='Override starting byte offset')
     parser.add_argument('--since', default=None, help='Filter log lines strictly after timestamp (YYYY-MM-DD HH:MM:SS[.mmm])')
-    parser.add_argument('--url', default=DEFAULT_URL, help='Read-only HTTP tail URL')
+    parser.add_argument('--host', default=None, help='Live Kodi test device host/IP (overrides KANSO_LOG_HOST)')
+    parser.add_argument('--url', default=None, help='Explicit read-only HTTP tail URL (overrides --host / KANSO_LOG_HOST)')
     parser.add_argument('--input', dest='input_path', default=None, help='Local log file for offline auditing')
     parser.add_argument('--timeout', type=float, default=10.0, help='HTTP GET timeout in seconds')
     parser.add_argument(
@@ -602,16 +611,17 @@ def main(argv=None):
                 effective_offset = offset
             raw_bytes, x_seek = fetch_log_from_file(args.input_path, offset=file_offset)
         else:
-            raw_bytes, x_seek = fetch_log_from_url(args.url, offset=offset, timeout=args.timeout)
+            target_url = resolve_log_url(host_arg=args.host, url_arg=args.url)
+            raw_bytes, x_seek = fetch_log_from_url(target_url, offset=offset, timeout=args.timeout)
             effective_offset = offset
             if expected_session_start and offset > 0:
                 head_slice = raw_bytes[:2048].decode('utf-8', errors='replace')
                 already_rotated = ('Starting Kodi (' in head_slice) or (x_seek is not None and x_seek < offset)
                 if not already_rotated:
-                    head_bytes, _ = fetch_log_from_url(args.url, offset=0, timeout=args.timeout, max_bytes=512)
+                    head_bytes, _ = fetch_log_from_url(target_url, offset=0, timeout=args.timeout, max_bytes=512)
                     head_ts = extract_first_log_timestamp(head_bytes.decode('utf-8', errors='replace'))
                     if head_ts and head_ts != expected_session_start:
-                        raw_bytes, x_seek = fetch_log_from_url(args.url, offset=0, timeout=args.timeout)
+                        raw_bytes, x_seek = fetch_log_from_url(target_url, offset=0, timeout=args.timeout)
                         force_rotated = True
     except (OSError, urllib.error.URLError, ValueError) as exc:
         err_payload = {'status': 'error', 'error': str(exc), 'requested_offset': offset}

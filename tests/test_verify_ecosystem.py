@@ -1,0 +1,402 @@
+"""Hermetic unit tests for verify_kanso_ecosystem.py portability & anti-drift gates."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent.parent / "scripts")
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import verify_kanso_ecosystem as vke  # noqa: E402
+
+
+def _git(cwd: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-C", str(cwd), *args],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def _init_git_repo(repo_dir: Path, files: dict[str, bytes | str], exec_files: set[str] | None = None) -> None:
+    repo_dir.mkdir(parents=True, exist_ok=True)
+    _git(repo_dir, "init", "-b", "main")
+    _git(repo_dir, "config", "user.name", "Test")
+    _git(repo_dir, "config", "user.email", "test@example.com")
+    for rel, content in files.items():
+        p = repo_dir / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, bytes):
+            p.write_bytes(content)
+        else:
+            p.write_text(content, encoding="utf-8")
+        if exec_files and rel in exec_files:
+            os.chmod(p, 0o755)
+        else:
+            os.chmod(p, 0o644)
+    _git(repo_dir, "add", "-A")
+    _git(repo_dir, "commit", "--no-gpg-sign", "-m", "init")
+
+
+class TestPortabilityLeakScanner(unittest.TestCase):
+    def test_detects_leaks_respects_allowlist_pragma_and_gitignored_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            dev = ws / "development.kanso"
+            bad_mnt = "/" + "mnt/" + "sharedroot/projects/Kanso-Project"
+            bad_home = "/" + "home/" + "alice/projects"
+            bad_win = "C:\\" + "Users\\alice\\kodi"
+            bad_ip = "10." + "13.0.16"
+            bad_ip2 = "172." + "16.5.9"
+            bad_ip3 = "192." + "168.1.42"
+            bad_priv = "the pri" + "vate development.kanso repo"
+            bad_rpdevs = "RPDevs-" + "Builds/old"
+
+            docs_md = "\n".join([
+                f"leak1: {bad_mnt}",
+                f"leak2: {bad_home}",
+                f"leak3: {bad_win}",
+                f"leak4: {bad_ip}",
+                f"leak5: {bad_ip2}",
+                f"leak6: {bad_ip3}",
+                f"leak7: {bad_priv}",
+                f"leak8: {bad_rpdevs}",
+                "ok_loopback: 127.0.0.1 localhost:4000 localhost:5124",
+                "ok_rfc5737: 192.0.2.10 <lan-host>",
+                "ok_version: 1.10.13.0.16",
+                "ok_invalid_octet: 10.300.1.1 172.15.0.1 172.32.0.1",
+                f"allowed_one_line: {bad_ip}  # portability-lint: allow",
+                f"neighbor_still_fails: {bad_ip}",
+            ]) + "\n"
+
+            _init_git_repo(
+                dev,
+                {
+                    ".gitignore": "AGENTS.local.md\n.env.local\n",
+                    "LICENSE": "GPL-3.0-or-later\n",
+                    "docs/sample.md": docs_md,
+                },
+            )
+            # Untracked gitignored file with leaks MUST NOT be scanned
+            (dev / "AGENTS.local.md").write_text(f"local host: {bad_ip}\n{bad_mnt}\n", encoding="utf-8")
+
+            report = vke.GateReport()
+            tracked = {"development.kanso": set(vke.git_tracked_files(dev))}
+            vke.check_portability_leaks(ws, tracked, report)
+
+            self.assertEqual(report.pragma_count, 1)
+            # 8 leaks + 1 neighbor line after pragma = 9 failures
+            self.assertEqual(len(report.failures), 9, report.failures)
+            self.assertTrue(all("AGENTS.local.md" not in f for f in report.failures))
+
+    def test_real_scripts_do_not_self_flag(self):
+        real_ws = Path(__file__).resolve().parents[2]
+        dev = real_ws / "development.kanso"
+        py_files = {f for f in vke.git_tracked_files(dev) if f.startswith("scripts/") and f.endswith(".py")}
+        self.assertGreater(len(py_files), 0)
+        report = vke.GateReport()
+        vke.check_portability_leaks(real_ws, {"development.kanso": py_files}, report)
+        self.assertEqual(report.failures, [])
+
+
+class TestRelativeMarkdownLinks(unittest.TestCase):
+    def test_directory_links_code_stripping_titles_and_cross_repo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            dev = ws / "development.kanso"
+            svc = ws / "service.kanso"
+
+            _init_git_repo(
+                dev,
+                {
+                    "LICENSE": "GPL\n",
+                    "AGENTS.md": "# Master\n",
+                    "docs/guide.md": "# Guide\n",
+                    "README.md": "\n".join([
+                        "[good file](./docs/guide.md#section \"Title\")",
+                        "[good dir](docs/)",
+                        "[bad dir](empty_dir/)",
+                        "[bad file](docs/missing.md)",
+                        "`[ignored inline](nope.md)`",
+                        "```md",
+                        "[ignored fence](also_nope.md)",
+                        "```",
+                        "~~~md",
+                        "[ignored tilde](tilde_nope.md)",
+                        "~~~",
+                    ]) + "\n",
+                },
+            )
+            (dev / "empty_dir").mkdir()  # untracked empty dir must fail
+
+            _init_git_repo(
+                svc,
+                {
+                    "LICENSE.txt": "GPL\n",
+                    "AGENTS.md": "[master](../development.kanso/AGENTS.md) [broken](../development.kanso/NOPE.md)\n",
+                },
+            )
+
+            tracked = {
+                "development.kanso": set(vke.git_tracked_files(dev)),
+                "service.kanso": set(vke.git_tracked_files(svc)),
+            }
+            report = vke.GateReport()
+            vke.check_relative_links(ws, tracked, report)
+
+            self.assertEqual(len(report.failures), 3, report.failures)
+            joined = "\n".join(report.failures)
+            self.assertIn("empty_dir/", joined)
+            self.assertIn("docs/missing.md", joined)
+            self.assertIn("../development.kanso/NOPE.md", joined)
+            self.assertNotIn("nope.md", joined)
+            self.assertNotIn("also_nope.md", joined)
+            self.assertNotIn("tilde_nope.md", joined)
+
+
+class TestAddonVersionChangelogAndHygiene(unittest.TestCase):
+    def test_dual_changelogs_suffix_stripping_missing_and_malformed_xml(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            # 1. Valid CHANGELOG.md skipping [Unreleased] + stripped .omega.1 suffix
+            meta = ws / "metadata.anime.kanso"
+            _init_git_repo(
+                meta,
+                {
+                    "LICENSE": "GPL\n",
+                    "addon.xml": '<addon id="metadata.anime.kanso" version="2.1.0.omega.1"/>\n',
+                    "CHANGELOG.md": "# Changelog\n\n## [Unreleased]\n- WIP\n\n## [2.1.0] - 2026-12-16\n- Live\n",
+                },
+            )
+            # 2. Valid BBCode changelog.txt
+            aw = ws / "plugin.autowidget.kanso"
+            _init_git_repo(
+                aw,
+                {
+                    "LICENSE": "LGPL\n",
+                    "addon.xml": '<addon id="plugin.autowidget.kanso" version="1.3.2"/>\n',
+                    "changelog.txt": "[B]1.3.2[/B]\n- Fix\n",
+                },
+            )
+            # 3. Missing changelog -> clean FAIL (no FileNotFoundError)
+            ctx = ws / "context.kanso"
+            _init_git_repo(
+                ctx,
+                {
+                    "LICENSE.txt": "GPL\n",
+                    "addon.xml": '<addon id="context.kanso" version="1.0.0"/>\n',
+                },
+            )
+            # 4. Malformed addon.xml -> clean FAIL
+            sub = ws / "service.subtitles.kanso"
+            _init_git_repo(
+                sub,
+                {
+                    "LICENSE.txt": "GPL\n",
+                    "addon.xml": "<addon id='service.subtitles.kanso' unclosed",
+                    "changelog.txt": "Changelog v1.0.0:\n",
+                },
+            )
+            # 5. Non-addon repo without addon.xml -> skipped cleanly
+            db = ws / "database.anime.kanso"
+            _init_git_repo(db, {"LICENSE": "GPL\n", "README.md": "# DB\n"})
+
+            tracked = {
+                name: set(vke.git_tracked_files(ws / name))
+                for name in (
+                    "metadata.anime.kanso",
+                    "plugin.autowidget.kanso",
+                    "context.kanso",
+                    "service.subtitles.kanso",
+                    "database.anime.kanso",
+                )
+            }
+            report = vke.GateReport()
+            vke.check_addon_version_vs_changelog(ws, tracked, report)
+
+            self.assertEqual(len(report.failures), 2, report.failures)
+            joined = "\n".join(report.failures)
+            self.assertIn("context.kanso", joined)
+            self.assertIn("missing changelog", joined)
+            self.assertIn("Malformed service.subtitles.kanso/addon.xml", joined)
+
+    def test_text_hygiene_crlf_bom_and_exec_bit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            svc = ws / "service.kanso"
+            _init_git_repo(
+                svc,
+                {
+                    "changelog.txt": b"\xef\xbb\xbfChangelog v1.0.0:\r\n- Bad\r\n",
+                    "LICENSE.txt": "GPL\n",
+                },
+                exec_files={"LICENSE.txt"},
+            )
+            report = vke.GateReport()
+            tracked = {"service.kanso": set(vke.git_tracked_files(svc))}
+            vke.check_text_file_hygiene(ws, tracked, report)
+
+            self.assertEqual(len(report.failures), 2, report.failures)
+            joined = "\n".join(report.failures)
+            self.assertIn("UTF-8 BOM", joined)
+            self.assertIn("CRLF", joined)
+            self.assertIn("100755", joined)
+
+
+class TestChannelMatrixSkillsLicensesAndStrings(unittest.TestCase):
+    def test_channel_matrix_from_gitmodules_without_initialized_submodules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            rk = ws / "repository.kanso"
+            gitmodules = "\n".join([
+                '[submodule "repo/resource.images.studios.kanso.coloured"]',
+                "\tpath = repo/resource.images.studios.kanso.coloured",
+                '[submodule "repo/resource.images.studios.kanso.white"]',
+                "\tpath = repo/resource.images.studios.kanso.white",
+                '[submodule "omega/plugin.video.kanso"]',
+                "\tpath = omega/plugin.video.kanso",
+                '[submodule "piers/plugin.video.kanso"]',
+                "\tpath = piers/plugin.video.kanso",
+                '[submodule "omega/service.kanso.flaresolverr"]',
+                "\tpath = omega/service.kanso.flaresolverr",
+            ]) + "\n"
+            _init_git_repo(
+                rk,
+                {
+                    ".gitmodules": gitmodules,
+                    "repo/repository.kanso/addon.xml": '<addon id="repository.kanso" version="2.0.0"/>\n',
+                },
+            )
+            dev = ws / "development.kanso"
+            _init_git_repo(
+                dev,
+                {
+                    "WORKSPACE_AGENTS.md": "\n".join([
+                        "| Repository | Channel(s) |",
+                        "| :--- | :--- |",
+                        "| `repository.kanso` | `repo` |",
+                        "| `resource.images.studios.kanso.coloured` | `repo` |",
+                        "| `resource.images.studios.kanso.white` | `repo` |",
+                        "| `plugin.video.kanso` | `omega`, `piers` |",
+                        "| `service.kanso.flaresolverr` | `omega` |",
+                    ]) + "\n",
+                },
+            )
+            gh = ws / ".github"
+            _init_git_repo(
+                gh,
+                {
+                    "profile/README.md": "\n".join([
+                        "| Repository | Channel(s) |",
+                        "| :--- | :--- |",
+                        "| **[repository.kanso](https://example.com)** | `repo` |",
+                        "| **[resource.images.studios.kanso.coloured](https://example.com)** | `repo` |",
+                        "| **[resource.images.studios.kanso.white](https://example.com)** | `repo` |",
+                        "| **[plugin.video.kanso](https://example.com)** | `omega` |",  # intentionally missing piers!
+                        "| **[service.kanso.flaresolverr](https://example.com)** | `omega` |",
+                    ]) + "\n",
+                },
+            )
+            tracked = {
+                "repository.kanso": set(vke.git_tracked_files(rk)),
+                "development.kanso": set(vke.git_tracked_files(dev)),
+                ".github": set(vke.git_tracked_files(gh)),
+            }
+            report = vke.GateReport()
+            vke.check_channel_matrix(ws, tracked, report)
+            self.assertEqual(len(report.failures), 1, report.failures)
+            self.assertIn(".github/profile/README.md plugin.video.kanso", report.failures[0])
+
+    def test_skill_frontmatter_licenses_size_and_strings_po(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            dev = ws / "development.kanso"
+            _init_git_repo(
+                dev,
+                {
+                    "AGENTS.md": "a" * 20_000,  # > 19,500 soft warn, < 22,000 hard
+                    "WORKSPACE_AGENTS.md": "b" * 23_000,  # > 22,000 hard fail
+                    ".agents/skills/good/SKILL.md": "---\nname: good\ndescription: Use when testing.\n---\nBody\n",
+                    ".agents/skills/no_desc/SKILL.md": "---\nname: no_desc\n---\nBody\n",
+                    ".agents/skills/bad_fm/SKILL.md": "---\nname: unclosed\nBody\n",
+                },
+            )
+            svc = ws / "service.scraper.kanso"
+            _init_git_repo(
+                svc,
+                {
+                    "LICENSE.txt": "GPL\n",
+                    "resources/language/resource.language.en_gb/strings.po": "\n".join([
+                        'msgid ""',
+                        'msgstr ""',
+                        '',
+                        'msgctxt "#30001"',
+                        'msgid "Alpha"',
+                        'msgstr ""',
+                        '',
+                        'msgctxt "#32010"',
+                        'msgid "Beta"',
+                        'msgstr ""',
+                        '',
+                        '#~ msgctxt "#30999"',
+                        '#~ msgid "Obsolete"',
+                    ]) + "\n",
+                },
+            )
+            tracked = {
+                "development.kanso": set(vke.git_tracked_files(dev)),
+                "service.scraper.kanso": set(vke.git_tracked_files(svc)),
+            }
+            report = vke.GateReport()
+            vke.check_agents_budget(ws, tracked, report)
+            vke.check_licenses(ws, tracked, report)
+            vke.check_skill_frontmatter(ws, tracked, report)
+            po_summary = vke.audit_strings_po(ws, tracked, report)
+
+            self.assertEqual(len(report.warnings), 1)
+            self.assertIn("AGENTS.md", report.warnings[0])
+            joined_fail = "\n".join(report.failures)
+            self.assertIn("WORKSPACE_AGENTS.md", joined_fail)
+            self.assertIn("development.kanso missing tracked license", joined_fail)
+            self.assertIn("no_desc/SKILL.md", joined_fail)
+            self.assertIn("bad_fm/SKILL.md", joined_fail)
+            self.assertEqual(po_summary["service.scraper.kanso"]["total"], 2)
+            self.assertEqual(po_summary["service.scraper.kanso"]["30k"], 1)
+            self.assertEqual(po_summary["service.scraper.kanso"]["32k"], 1)
+
+    def test_zip_exclusion_parity_checks_agent_files_and_dot_gemini(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            gh = ws / ".github"
+            _init_git_repo(
+                gh,
+                {
+                    ".github/workflows/reusable-kodi-release.yml": "exclude_dirs = {'.git', '.agents'}\n",
+                },
+            )
+            tracked = {".github": set(vke.git_tracked_files(gh))}
+            rep_bad = vke.GateReport()
+            vke.check_zip_exclusion_parity(ws, tracked, rep_bad)
+            self.assertEqual(len(rep_bad.warnings), 1)
+            self.assertIn("AGENTS.md", rep_bad.warnings[0])
+            self.assertIn(".gemini", rep_bad.warnings[0])
+
+            (gh / ".github/workflows/reusable-kodi-release.yml").write_text(
+                "exclude_dirs = {'.git', '.agents', '.gemini'}\n"
+                "exclude_files = {'AGENTS.md', 'WORKSPACE_AGENTS.md', 'AGENTS.local.md'}\n",
+                encoding="utf-8",
+            )
+            rep_ok = vke.GateReport()
+            vke.check_zip_exclusion_parity(ws, tracked, rep_ok)
+            self.assertEqual(rep_ok.warnings, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
