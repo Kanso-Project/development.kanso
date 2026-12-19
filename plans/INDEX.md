@@ -7,6 +7,11 @@ Authoritative historical archive of all Implementation Plans and Walkthroughs fo
 ---
 
 
+## 2026-12-19
+
+### `ecosystem` (Instruction Portability, Workspace Bootstrap, License Parity & Documentation Alignment)
+- **2026-12-19**: [Ecosystem Alignment & Instruction Portability Plan](2026-12-19/ecosystem/implementation_plan_2026-12-19_183500.md) & [Walkthrough](2026-12-19/ecosystem/walkthrough_2026-12-19_183500.md) — Completed bottom-up alignment and portability normalization across all 15 editable Kanso-Project repositories after opening `development.kanso`: verified `0` secrets/raw logs in full Git history; prevented an accidental submodule downgrade in `repository.kanso` and untracked `.pyc` artifacts (`55b5e44`); built shared `_workspace.py` registry, `setup_workspace.py` (`--clone-all` + `WORKSPACE_AGENTS.md` relative symlink), and automated portability/anti-drift gates (`verify_kanso_ecosystem.py`, `kanso_status.py --hygiene`, `33/33` offline tests); added explicit release ZIP exclusions (`AGENTS*`, `.agents`, `.gemini`) in `.github` (`6cadfa0`); compacted `development.kanso/AGENTS.md` (`16,553 B`) and `plugin.video.kanso/AGENTS.md` (`14,830 B`), expanded all 11 companion `AGENTS.md` files into command-first guides, added missing `LICENSE`/`LICENSE.txt` files to 10 repos, added `AGENTS.local.md`/`.env.local`/`.gemini/` to `.gitignore` across all 15 repos, removed dead `migration.txt` and added standalone portability lint in `plugin.video.kanso` (`62d6158`, `1,676` pytest `99.49%` cov + `140` E2E), aligned `database.anime.kanso` (`f6170ed`) and `metadata.anime.kanso` (`2733707`), standardized `service.kanso.flaresolverr` Experimental / Linux-Only PoC notices + MIT license + `0644` hygiene (`dfb9467`), and verified `0` failures / `0` inline pragmas on the post-archive full `verify_kanso_ecosystem.py` gate.
+
 ## 2026-12-14
 
 ### `metadata.anime.kanso` (v2.1.0 Title Cleaner, TV/Movie Find Gating & Local Mappings Search)
