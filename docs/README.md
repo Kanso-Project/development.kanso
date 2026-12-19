@@ -14,7 +14,7 @@ Central workspace documentation for the **Kanso-Project** Kodi 20 / 21 / 22 ecos
 | [INTEGRATIONS.md](INTEGRATIONS.md) | Cross-repo IPC (`kanso.*` window properties, `KANSO_METRIC`), 3-way settings epochs, local solvers, and `database.anime.kanso` sync. |
 | [TESTING.md](TESTING.md) | Shared hermetic offline test contract, Kodi 21/22 SWIG mock harness, anti-placeholder standards, and `verify_kanso_ecosystem.py`. |
 | [AUTOMATION.md](AUTOMATION.md) | Reusable `.github` workflows, tag-based `v*` release flow, `kanso-project.github.io` repo generator, and Dependabot. |
-| [CONCERNS.md](CONCERNS.md) | Read-only ONN `10.13.0.16` production telemetry audit cursor and resolved/open issue ledger. |
+| [CONCERNS.md](CONCERNS.md) | Read-only live Kodi test device (`$KANSO_LOG_HOST`) production telemetry audit cursor and resolved/open issue ledger. |
 | [PLANS.md](PLANS.md) | Rebrand & migration roadmap and milestone ledger. |
 | [teamwork/README.md](teamwork/README.md) | Multi-agent sprint coordination, [REVIEW_PROCESS.md](teamwork/REVIEW_PROCESS.md), and [TESTING_PROCESS.md](teamwork/TESTING_PROCESS.md). |
 

@@ -33,7 +33,7 @@ flowchart TD
 
 ### Batch 1 — 4 Upstream Bug Fixes (`#157`, `#155`, `#144`, `#152`)
 
-#### [MODIFY] [`resources/lib/menu.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.autowidget.kanso/resources/lib/menu.py) & [`resources/lib/common/utils.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.autowidget.kanso/resources/lib/common/utils.py)
+#### [MODIFY] [`resources/lib/menu.py`](<workspace-root>/plugin.autowidget.kanso/resources/lib/menu.py) & [`resources/lib/common/utils.py`](<workspace-root>/plugin.autowidget.kanso/resources/lib/common/utils.py)
 - **`#157` Home Guard in `path_menu()` (`static` & `cycling`):**
   - Mirror our `v1.1.1` `merged_path()` fix: if `not widget_def` and `utils.get_active_window() == "home"`, silently auto-initialize `static` (`keep=0`) or `cycling` (`action="next"`, `keep=list(range(len(paths)))`) instead of popping modal `dialog.select()` on Home (still prompts normally in Skin Settings / dialogs).
 - **`#155` Native Kodi PVR Section Shortcuts (`call_path()` & `utils.windows`):**
@@ -48,7 +48,7 @@ flowchart TD
 - **`#152` Consistent `PlayMedia` Quoting (`call_path()`):**
   - Escape inner quotes and wrap all `PlayMedia(...)` calls cleanly (`PlayMedia("{escaped}")`) so plugin URLs with commas, spaces, or query params never truncate inside Kodi's built-in command parser.
 
-#### [MODIFY] [`resources/lib/add.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.autowidget.kanso/resources/lib/add.py)
+#### [MODIFY] [`resources/lib/add.py`](<workspace-root>/plugin.autowidget.kanso/resources/lib/add.py)
 - **`#144` Accurate Copy/Clone Count in `_copy_path()`:**
   - Track `copied = 0`, increment only when `_add_path()` is actually called (excluding skipped playable `movie`/`episode`/`musicvideo`/`song` items), and format notification `#30104` with `copied` instead of `len(files)`.
 
@@ -56,7 +56,7 @@ flowchart TD
 
 ### Batch 2 — Sorting, Paging & Proactive Expiry Sweep (`#80`, `#45`, `#47`, `#135`, `#133`)
 
-#### [MODIFY] [`resources/lib/menu.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.autowidget.kanso/resources/lib/menu.py)
+#### [MODIFY] [`resources/lib/menu.py`](<workspace-root>/plugin.autowidget.kanso/resources/lib/menu.py)
 - **`#80` List Sorting + `#47` Deterministic Seeded Random Sort:**
   - Add `sort_items(items, sort_by="default", seed=None)` supporting:
     - `default` (preserve upstream/interleaved order)
@@ -75,7 +75,7 @@ flowchart TD
     - Render `real_items[start : start + page_size]` locally from cache.
     - Prepend `Previous Page` (`mode=path&action=update&id=<wid>&target=virtual_prev`) when `vpage > 0`, and append `Next Page` (`mode=path&action=update&id=<wid>&target=virtual_next`, `specialsort="bottom"`) when more items remain.
 
-#### [MODIFY] [`resources/lib/common/cache.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.autowidget.kanso/resources/lib/common/cache.py) & [`resources/lib/refresh.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.autowidget.kanso/resources/lib/refresh.py)
+#### [MODIFY] [`resources/lib/common/cache.py`](<workspace-root>/plugin.autowidget.kanso/resources/lib/common/cache.py) & [`resources/lib/refresh.py`](<workspace-root>/plugin.autowidget.kanso/resources/lib/refresh.py)
 - **`#135` Background Expiry-Based Cache Sweep:**
   - Add `cache.get_expired_active_paths(max_items=4)` scanning active `.history` files belonging to existing `.widget` files, computing `expiry = last_ts + predict_update_frequency(history, min_ttl=effective_ttl)`, and returning expired `(path_hash, path, widget_id)` entries sorted by most-overdue first.
   - Inside `RefreshService._update_widgets()`'s `tick(step=5, ...)` loop, run a lightweight idle sweep every `cache.background_sweep_minutes` (default `5m`, when `cache.background_sweep_enabled` is `true`, not playing video, and `self.queue.empty()`), enqueuing expired active paths non-destructively (SWR).
@@ -87,7 +87,7 @@ flowchart TD
 
 ### Batch 3 — Hide Shortcuts, Common Path Presets, Subgroups & Synced Exploded Groups (`#119`, `#20`, `#156`/`#158`/`#28`, `#34`)
 
-#### [MODIFY] [`resources/lib/menu.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.autowidget.kanso/resources/lib/menu.py), [`resources/lib/edit.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.autowidget.kanso/resources/lib/edit.py), [`resources/lib/manage.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.autowidget.kanso/resources/lib/manage.py), [`resources/lib/add.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.autowidget.kanso/resources/lib/add.py), [`resources/lib/common/router.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.autowidget.kanso/resources/lib/common/router.py)
+#### [MODIFY] [`resources/lib/menu.py`](<workspace-root>/plugin.autowidget.kanso/resources/lib/menu.py), [`resources/lib/edit.py`](<workspace-root>/plugin.autowidget.kanso/resources/lib/edit.py), [`resources/lib/manage.py`](<workspace-root>/plugin.autowidget.kanso/resources/lib/manage.py), [`resources/lib/add.py`](<workspace-root>/plugin.autowidget.kanso/resources/lib/add.py), [`resources/lib/common/router.py`](<workspace-root>/plugin.autowidget.kanso/resources/lib/common/router.py)
 - **`#119` Hide / Unhide Shortcuts & Paths:**
   - Add `"hidden": False` support on `path_def` (editable in `edit.py` + quick context menu item **"Hide" / "Unhide"** in `_create_path_context_items()` routed via `mode=manage&action=toggle_hide&group=<gid>&path_id=<pid>`).
   - In `group_menu()`: hide `path_def.get("hidden")` when `_window == "home"`; show with `[COLOR firebrick](Hidden)[/COLOR]` inside Group Editor (`_window != "home"`).
@@ -110,7 +110,7 @@ flowchart TD
 
 ### Batch 4 — Settings v1 Schema & Localization (`#30186`–`#30265`)
 
-#### [MODIFY] [`resources/settings.xml`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.autowidget.kanso/resources/settings.xml), `resources/language/resource.language.{en_gb,en_us}/strings.po`, [`addon.xml`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.autowidget.kanso/addon.xml), [`changelog.txt`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.autowidget.kanso/changelog.txt), [`news.txt`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.autowidget.kanso/news.txt)
+#### [MODIFY] [`resources/settings.xml`](<workspace-root>/plugin.autowidget.kanso/resources/settings.xml), `resources/language/resource.language.{en_gb,en_us}/strings.po`, [`addon.xml`](<workspace-root>/plugin.autowidget.kanso/addon.xml), [`changelog.txt`](<workspace-root>/plugin.autowidget.kanso/changelog.txt), [`news.txt`](<workspace-root>/plugin.autowidget.kanso/news.txt)
 - Add 3 clean `<settings version="1">` settings with full help tooltips:
   - `widgets.virtual_page_size` (`integer` slider `0`–`100`, step `5`, default `0`)
   - `cache.background_sweep_enabled` (`boolean`, default `true`)

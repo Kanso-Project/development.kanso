@@ -8,9 +8,9 @@ Bring `service.scraper.kanso`'s third-party CocoScrapers/Umbrella integration to
 
 ---
 
-## Live Log Diagnosis (`10.13.0.16`, Kodi 22 Piers)
+## Live Log Diagnosis (`<device-ip>`, Kodi 22 Piers)
 
-Inspecting `/tail` from `10.13.0.16:8081` during Umbrella tests (`service.scraper.kanso v1.0.0.piers.2`, `service.kanso v1.0.0.piers.4`, `plugin.video.kanso v1.2.0.piers.3`) uncovered **5 root causes**:
+Inspecting `/tail` from `<device-ip>:8081` during Umbrella tests (`service.scraper.kanso v1.0.0.piers.2`, `service.kanso v1.0.0.piers.4`, `plugin.video.kanso v1.2.0.piers.3`) uncovered **5 root causes**:
 
 | # | Symptom in Umbrella | Exact Root Cause in `service.scraper.kanso` |
 |---|---|---|

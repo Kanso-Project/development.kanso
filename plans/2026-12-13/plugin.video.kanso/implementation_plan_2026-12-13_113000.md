@@ -77,7 +77,7 @@ flowchart TD
 ### Component 1 — Fix Broken `Main Menu → Search` Submenu (Mandatory Bug Fix)
 
 #### Root Cause Verified
-In [Main.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/Main.py#L280-L285):
+In [Main.py](<workspace-root>/plugin.video.kanso/resources/lib/Main.py#L280-L285):
 ```python
 def _search_menu():
     kinds = ('anime', 'movie', 'tv_show', 'tv_short', 'special', 'ova', 'ona', 'music')
@@ -86,21 +86,21 @@ def _search_menu():
     items.append((control.lang(30597), 'browse_year_season', 'genres_&_tags.png', {}))
     return items
 ```
-Because `_search_menu()` indexed `#30060`–`#30067` dynamically with `range(30060, 30068)` instead of static IDs, an earlier settings/service rewrite inadvertently reused `#30061`–`#30067` in [strings.po](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/language/resource.language.en_gb/strings.po#L264-L295):
+Because `_search_menu()` indexed `#30060`–`#30067` dynamically with `range(30060, 30068)` instead of static IDs, an earlier settings/service rewrite inadvertently reused `#30061`–`#30067` in [strings.po](<workspace-root>/plugin.video.kanso/resources/language/resource.language.en_gb/strings.po#L264-L295):
 - `#30060` → `"Search Both"` *(intact)*
 - `#30061` → `"Target RSS memory watermark on 32-bit Android ARM devices..."` *(orphaned `service.kanso` help text)*
-- `#30062` / `#30063` → `debrid.quota_guard` label & tooltip *(actively referenced by [settings.xml](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/settings.xml#L2828) — **DO NOT modify**)*
-- `#30064` / `#30065` → `debrid.lazy_cache_probe` label & tooltip *(actively referenced by [settings.xml](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/settings.xml#L2833) — **DO NOT modify**)*
+- `#30062` / `#30063` → `debrid.quota_guard` label & tooltip *(actively referenced by [settings.xml](<workspace-root>/plugin.video.kanso/resources/settings.xml#L2828) — **DO NOT modify**)*
+- `#30064` / `#30065` → `debrid.lazy_cache_probe` label & tooltip *(actively referenced by [settings.xml](<workspace-root>/plugin.video.kanso/resources/settings.xml#L2833) — **DO NOT modify**)*
 - `#30066` / `#30067` → `"Auto-Calibrate Subtitle Bumper Offset"` label & tooltip *(orphaned `service.subtitles.kanso` text)*
 
 #### Changes
-1. **[Main.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/Main.py#L280-L285):** Replace `_search_menu()` with **strictly 3 explicit entries** (no `range()`, no `browse_year_season`):
+1. **[Main.py](<workspace-root>/plugin.video.kanso/resources/lib/Main.py#L280-L285):** Replace `_search_menu()` with **strictly 3 explicit entries** (no `range()`, no `browse_year_season`):
    - `(control.lang(30060), 'search_history_anime', 'search.png', {})` → **Search Both**
    - `(control.lang(30494), 'search_history_movie', 'search.png', {})` → **Search Movies**
    - `(control.lang(30495), 'search_history_tv_show', 'search.png', {})` → **Search TV**
-2. **[strings.po](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/language/resource.language.en_gb/strings.po):** Add `#30494` (`"Search Movies"`) and `#30495` (`"Search TV"`). Leave `#30062`–`#30065` untouched so `settings.xml` stays valid.
-3. **[search.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/routes/search.py):** Keep all `search_history_{tv_short,special,ova,ona,music}` routes registered so category submenus (`Movies → Search`, `OVAs → Search`, etc.) continue working seamlessly.
-4. **Tests:** Update [test_v642_hardening.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/tests/unit/test_v642_hardening.py#L257-L258) and [test_mapping_db_integration.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/tests/unit/test_mapping_db_integration.py#L758-L760) to assert `_search_menu()` returns strictly the 3 search routes with clean labels and `browse_year_season` lives in the Main Menu.
+2. **[strings.po](<workspace-root>/plugin.video.kanso/resources/language/resource.language.en_gb/strings.po):** Add `#30494` (`"Search Movies"`) and `#30495` (`"Search TV"`). Leave `#30062`–`#30065` untouched so `settings.xml` stays valid.
+3. **[search.py](<workspace-root>/plugin.video.kanso/resources/lib/routes/search.py):** Keep all `search_history_{tv_short,special,ova,ona,music}` routes registered so category submenus (`Movies → Search`, `OVAs → Search`, etc.) continue working seamlessly.
+4. **Tests:** Update [test_v642_hardening.py](<workspace-root>/plugin.video.kanso/tests/unit/test_v642_hardening.py#L257-L258) and [test_mapping_db_integration.py](<workspace-root>/plugin.video.kanso/tests/unit/test_mapping_db_integration.py#L758-L760) to assert `_search_menu()` returns strictly the 3 search routes with clean labels and `browse_year_season` lives in the Main Menu.
 
 ---
 
@@ -108,13 +108,13 @@ Because `_search_menu()` indexed `#30060`–`#30067` dynamically with `range(300
 
 #### 2.1 Menu Placement & Customization
 - Add **`browse_year_season`** (labeled **`By Year & Season`**, `#30496`, icon `airing_anime_calendar.png` or `genres_&_tags.png`, default enabled `True`) to:
-  - [Main.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/Main.py#L256-L277) (`_main_menu()`, placed cleanly after `airing_next_season` or alongside `genres`).
-  - [menu_order.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/windows/menu_order.py#L20-L48) (`DEFAULT_MENU_ITEMS`, enabled by default — existing users with saved `menu.mainmenu.order` automatically inherit newly added default-enabled items via `load_menu_order()` append logic!).
-  - [settings.xml](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/settings.xml) (`menu.mainmenu.order` & `menu.mainmenu.config` defaults and `<option>` list).
+  - [Main.py](<workspace-root>/plugin.video.kanso/resources/lib/Main.py#L256-L277) (`_main_menu()`, placed cleanly after `airing_next_season` or alongside `genres`).
+  - [menu_order.py](<workspace-root>/plugin.video.kanso/resources/lib/windows/menu_order.py#L20-L48) (`DEFAULT_MENU_ITEMS`, enabled by default — existing users with saved `menu.mainmenu.order` automatically inherit newly added default-enabled items via `load_menu_order()` append logic!).
+  - [settings.xml](<workspace-root>/plugin.video.kanso/resources/settings.xml) (`menu.mainmenu.order` & `menu.mainmenu.config` defaults and `<option>` list).
   - Optionally also expose `By Year & Season` inside format category menus (`_CATEGORY_ROWS` / `_SUBCAT_MAINMENU_ITEMS`) pre-scoped to that format (e.g., `Movies → By Year & Season` shows only movies by year!).
 
 #### 2.2 Live Meta API Upgrade + Offline `mappings.db` Fallback
-Replace the offline-only implementation in [search.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/routes/search.py#L197-L381) (moving year/season routes cleanly into a dedicated `resources/lib/routes/discover.py` while keeping `browse_year_season`, `browse_year/*`, and `browse_year_filter/*` backwards-compatible in [router.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/ui/router.py#L54-L56)):
+Replace the offline-only implementation in [search.py](<workspace-root>/plugin.video.kanso/resources/lib/routes/search.py#L197-L381) (moving year/season routes cleanly into a dedicated `resources/lib/routes/discover.py` while keeping `browse_year_season`, `browse_year/*`, and `browse_year_filter/*` backwards-compatible in [router.py](<workspace-root>/plugin.video.kanso/resources/lib/ui/router.py#L54-L56)):
 
 1. **Level 1 — Year & Decade Hub (`browse_year_season`):**
    - Quick-pick current/recent years at the top (e.g., `2027`, `2026`, `2025`, `2024`, `2023`, `2022`) followed by Decade folders (`2020s`, `2010s`, `2000s`, `1990s`, `1980s`, `Classic / Pre-1980`) so users don't have to scroll through 80+ flat year rows to reach 1998!
@@ -176,7 +176,7 @@ To deliver rich discovery **without cluttering the Main Menu**, we introduce a s
    - Tenrai returns episode `score` on a `0.0–5.0` scale (e.g. `4.28`, `4.90`), whereas Kodi `setRating()` expects `0.0–10.0`.
    - Normalize `score = round(raw_score * 2.0, 2)` when `0 < raw_score <= 5.0`, and pass `votes` (`int(res.get('votes') or 0)`) into `info['rating'] = {'score': score, 'votes': votes}`.
 2. **Wire Episode Runtime (`info['duration']`) Across All 6 Indexers:**
-   - [listitem_builder.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/ui/listitem_builder.py#L240-L244) already invokes `vinfo.setDuration(int(duration))` in **seconds**.
+   - [listitem_builder.py](<workspace-root>/plugin.video.kanso/resources/lib/ui/listitem_builder.py#L240-L244) already invokes `vinfo.setDuration(int(duration))` in **seconds**.
    - Populate `info['duration']` cleanly in each indexer:
      - `jikanmoe.py`: `int(res['duration'])` *(Tenrai returns exact seconds, e.g. `1559`)*
      - `anizip.py`: `int(res['runtime']) * 60` *(AniZip returns minutes, e.g. `26` → `1560`)*
@@ -184,12 +184,12 @@ To deliver rich discovery **without cluttering the Main Menu**, we introduce a s
      - `anidb.py`: parse `<length>` XML element `* 60` *(minutes → seconds)*
      - `kanso.py`: fallback chain `jikan.duration` → `anizip.runtime * 60` → `kitsu.length * 60` → `anidb.length * 60`.
 3. **Unlock Tenrai Episode `synopsis`, HD Thumbnails, and Native `filler`/`recap` Fallback:**
-   - [jikanmoe.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/indexers/jikanmoe.py#L125): Replace hardcoded `'plot': 'No plot available'` with `res.get('synopsis') or 'No plot available'`.
-   - [kanso.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/indexers/kanso.py#L336-L341): Insert Tenrai's Crunchyroll HD episode screencap (`jikan_meta.get('images', {}).get('jpg', {}).get('image_url')`) into the image fallback chain (`simkl → anizip → jikan → kitsu → poster`).
+   - [jikanmoe.py](<workspace-root>/plugin.video.kanso/resources/lib/indexers/jikanmoe.py#L125): Replace hardcoded `'plot': 'No plot available'` with `res.get('synopsis') or 'No plot available'`.
+   - [kanso.py](<workspace-root>/plugin.video.kanso/resources/lib/indexers/kanso.py#L336-L341): Insert Tenrai's Crunchyroll HD episode screencap (`jikan_meta.get('images', {}).get('jpg', {}).get('image_url')`) into the image fallback chain (`simkl → anizip → jikan → kitsu → poster`).
    - Both `jikanmoe.py` & `kanso.py`: When `indexers.lookup_filler_tag(filler_data, episode)` is empty, fall back to Tenrai's native `recap` (`'Recap'`) / `filler` (`'Filler'`) booleans so Kanso's `[FILLER]` / `[RECAP]` badges work even for shows missing from offline `filler_ranges` / AnimeFillerList!
 4. **Harden `KansoAPI` Hybrid Fallback & AniDB Cooldown (`indexers/kanso.py`):**
-   - Extend [kanso.py:473](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/indexers/kanso.py#L473) `base_ep_list` fallback chain to: `anidb → simkl → jikan → anizip → kitsu` (with a lightweight normalizer for AniZip/Kitsu keys so episodes still load if AniDB, Simkl, and Tenrai all hiccup).
-   - Delegate `kanso.py`'s AniDB XML request ([kanso.py:121-139](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/indexers/kanso.py#L121-L139)) to `ANIDBAPI().get_anime(anidb_id, max_wait=8)` so `KansoAPI` respects the 24h `anidb_banned` cooldown and atomic 4-second slot claim instead of risking IP bans.
+   - Extend [kanso.py:473](<workspace-root>/plugin.video.kanso/resources/lib/indexers/kanso.py#L473) `base_ep_list` fallback chain to: `anidb → simkl → jikan → anizip → kitsu` (with a lightweight normalizer for AniZip/Kitsu keys so episodes still load if AniDB, Simkl, and Tenrai all hiccup).
+   - Delegate `kanso.py`'s AniDB XML request ([kanso.py:121-139](<workspace-root>/plugin.video.kanso/resources/lib/indexers/kanso.py#L121-L139)) to `ANIDBAPI().get_anime(anidb_id, max_wait=8)` so `KansoAPI` respects the 24h `anidb_banned` cooldown and atomic 4-second slot claim instead of risking IP bans.
 
 #### 4.2 Optional New Episode & Show Detail Features
 1. **Optional `Specials & OVAs` Folder inside Show Episode Lists** (opt-in setting `interface.episodes.show_specials`, default `true` or `false` — see Open Questions):
@@ -202,7 +202,7 @@ To deliver rich discovery **without cluttering the Main Menu**, we introduce a s
 ## 4. Planned File Changes & String ID Allocation
 
 ### 4.1 Verified Free String ID Budget (`30000`–`30999` Only)
-121 free IDs verified in [strings.po](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/language/resource.language.en_gb/strings.po). Proposed clean allocations (strictly within Kodi's `#30000`–`#30999` addon range, zero conflict with `#30062`–`#30065`):
+121 free IDs verified in [strings.po](<workspace-root>/plugin.video.kanso/resources/language/resource.language.en_gb/strings.po). Proposed clean allocations (strictly within Kodi's `#30000`–`#30999` addon range, zero conflict with `#30062`–`#30065`):
 - **`#30494`–`#30497` (4 IDs):** `Search Movies`, `Search TV`, `By Year & Season`, `Discover`
 - **`#30779`–`#30787` (9 IDs):** Live Pulse & Schedule view labels (`Top Currently Airing`, `Upcoming & Anticipated`, `Fastest Growing (7 Days)`, `Rising Scores (30 Days)`, `Recently Aired Episodes`, `Weekly Broadcast Schedule`, `Live Pulse`, `Curated Collections`, `Browse By...`)
 - **`#30811`–`#30820` (10 IDs):** Curated & Facet labels (`Completed Classics (8.0+)`, `Hidden Gems`, `Short & Sweet (<=13 Eps)`, `Award Winning`, `English Dubbed`, `Top Rated Episodes`, `Community Recommendations`, `Surprise Me (Random)`, `By Studio`, `By Demographic`)
@@ -211,15 +211,15 @@ To deliver rich discovery **without cluttering the Main Menu**, we introduce a s
 ### 4.2 Files to Create / Modify (Scoped Strictly to `plugin.video.kanso`)
 | File | Planned Changes |
 | :--- | :--- |
-| [resources/lib/Main.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/Main.py) | Fix `_search_menu()` to 3 items; add `browse_year_season` and `discover` to `_main_menu()` (and optionally `_CATEGORY_ROWS`). |
-| [resources/lib/windows/menu_order.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/windows/menu_order.py) | Add `browse_year_season` & `discover` to `DEFAULT_MENU_ITEMS` (and optionally `_SUBCAT_MAINMENU_ITEMS`) so users can reorder/hide them in `Settings → Menu Customization`. |
-| [resources/lib/routes/discover.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/routes/discover.py) *(NEW)* | Dedicated lazy-loaded route module for upgraded `By Year & Season` (decades, sort/format pills, live API + offline fallback), `Discover` hub & sub-views, `By Studio` (with HD studio logos), `Top Rated Episodes`, `Recently Aired Episodes`, `Specials & Extras`, and `OP/ED Themes`. |
-| [resources/lib/routes/search.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/routes/search.py) | Remove `browse_year_season` handlers (moved to `discover.py`, preserving exact route paths) and keep search history routes intact. |
-| [resources/lib/ui/router.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/ui/router.py) | Register `discover*`, `browse_year*`, `show_specials`, `anime_themes` in `_EXACT_ROUTE_MODULE_MAP` / `_PREFIX_ROUTE_MODULE_RULES` for O(1) lazy loading. |
-| [resources/lib/MalBrowser.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/MalBrowser.py), [resources/lib/KansoBrowser.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/KansoBrowser.py), [resources/lib/AniListBrowser.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/AniListBrowser.py) | Add parameterized discovery query methods (`get_year_season`, `get_seasons_list`, `get_discover_list`, `get_studios`, `get_by_studio`, `get_recently_aired_episodes`, `get_top_episodes`, `get_community_recommendations`, `get_random_anime`, `get_anime_themes`) with unified caching and pagination. |
-| [resources/lib/indexers/jikanmoe.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/indexers/jikanmoe.py), [kanso.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/indexers/kanso.py), [anizip.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/indexers/anizip.py), [kitsu.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/indexers/kitsu.py), [anidb.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/indexers/anidb.py), [simkl.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/indexers/simkl.py) | Scale Tenrai episode scores `×2.0` + votes; populate `duration` (seconds) across all 6 indexers; unlock Tenrai `synopsis`, HD thumbnails, and native `filler`/`recap` fallback; harden `KansoAPI` base-list fallback & AniDB ban cooldown; expose specials helper for Simkl/AniZip. |
-| [resources/settings.xml](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/settings.xml) & [strings.po](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/language/resource.language.en_gb/strings.po) | Sync `menu.mainmenu.order` / `menu.mainmenu.config` options & defaults, add optional `interface.episodes.show_specials` setting (with `>= 25`-char tooltip), and add verified free string IDs (`30000`–`30999`). |
-| [tests/unit/](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/tests/unit/) | Update `test_v642_hardening.py`, `test_mapping_db_integration.py`, `test_menu_order.py`, `test_settings_schema_and_code_references.py`, `test_all_settings_outcomes.py`, and add a new comprehensive `test_meta_discover_and_episodes.py` covering all new views, Search 3-option invariant, live+offline `By Year & Season`, and all 6 episode indexer enhancements. |
+| [resources/lib/Main.py](<workspace-root>/plugin.video.kanso/resources/lib/Main.py) | Fix `_search_menu()` to 3 items; add `browse_year_season` and `discover` to `_main_menu()` (and optionally `_CATEGORY_ROWS`). |
+| [resources/lib/windows/menu_order.py](<workspace-root>/plugin.video.kanso/resources/lib/windows/menu_order.py) | Add `browse_year_season` & `discover` to `DEFAULT_MENU_ITEMS` (and optionally `_SUBCAT_MAINMENU_ITEMS`) so users can reorder/hide them in `Settings → Menu Customization`. |
+| [resources/lib/routes/discover.py](<workspace-root>/plugin.video.kanso/resources/lib/routes/discover.py) *(NEW)* | Dedicated lazy-loaded route module for upgraded `By Year & Season` (decades, sort/format pills, live API + offline fallback), `Discover` hub & sub-views, `By Studio` (with HD studio logos), `Top Rated Episodes`, `Recently Aired Episodes`, `Specials & Extras`, and `OP/ED Themes`. |
+| [resources/lib/routes/search.py](<workspace-root>/plugin.video.kanso/resources/lib/routes/search.py) | Remove `browse_year_season` handlers (moved to `discover.py`, preserving exact route paths) and keep search history routes intact. |
+| [resources/lib/ui/router.py](<workspace-root>/plugin.video.kanso/resources/lib/ui/router.py) | Register `discover*`, `browse_year*`, `show_specials`, `anime_themes` in `_EXACT_ROUTE_MODULE_MAP` / `_PREFIX_ROUTE_MODULE_RULES` for O(1) lazy loading. |
+| [resources/lib/MalBrowser.py](<workspace-root>/plugin.video.kanso/resources/lib/MalBrowser.py), [resources/lib/KansoBrowser.py](<workspace-root>/plugin.video.kanso/resources/lib/KansoBrowser.py), [resources/lib/AniListBrowser.py](<workspace-root>/plugin.video.kanso/resources/lib/AniListBrowser.py) | Add parameterized discovery query methods (`get_year_season`, `get_seasons_list`, `get_discover_list`, `get_studios`, `get_by_studio`, `get_recently_aired_episodes`, `get_top_episodes`, `get_community_recommendations`, `get_random_anime`, `get_anime_themes`) with unified caching and pagination. |
+| [resources/lib/indexers/jikanmoe.py](<workspace-root>/plugin.video.kanso/resources/lib/indexers/jikanmoe.py), [kanso.py](<workspace-root>/plugin.video.kanso/resources/lib/indexers/kanso.py), [anizip.py](<workspace-root>/plugin.video.kanso/resources/lib/indexers/anizip.py), [kitsu.py](<workspace-root>/plugin.video.kanso/resources/lib/indexers/kitsu.py), [anidb.py](<workspace-root>/plugin.video.kanso/resources/lib/indexers/anidb.py), [simkl.py](<workspace-root>/plugin.video.kanso/resources/lib/indexers/simkl.py) | Scale Tenrai episode scores `×2.0` + votes; populate `duration` (seconds) across all 6 indexers; unlock Tenrai `synopsis`, HD thumbnails, and native `filler`/`recap` fallback; harden `KansoAPI` base-list fallback & AniDB ban cooldown; expose specials helper for Simkl/AniZip. |
+| [resources/settings.xml](<workspace-root>/plugin.video.kanso/resources/settings.xml) & [strings.po](<workspace-root>/plugin.video.kanso/resources/language/resource.language.en_gb/strings.po) | Sync `menu.mainmenu.order` / `menu.mainmenu.config` options & defaults, add optional `interface.episodes.show_specials` setting (with `>= 25`-char tooltip), and add verified free string IDs (`30000`–`30999`). |
+| [tests/unit/](<workspace-root>/plugin.video.kanso/tests/unit/) | Update `test_v642_hardening.py`, `test_mapping_db_integration.py`, `test_menu_order.py`, `test_settings_schema_and_code_references.py`, `test_all_settings_outcomes.py`, and add a new comprehensive `test_meta_discover_and_episodes.py` covering all new views, Search 3-option invariant, live+offline `By Year & Season`, and all 6 episode indexer enhancements. |
 
 ---
 

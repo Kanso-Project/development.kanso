@@ -4,7 +4,7 @@
 
 During recent multi-channel releases (`plugin.video.kanso v1.3.10` / `v1.3.11` and `plugin.autowidget.kanso v1.3.2`), end-to-end publishing from `git push` to live CDN (`https://kanso-project.github.io/`) took **14–23 minutes**, burned **~40+ GitHub Actions runner-minutes**, produced **guaranteed red `X` failures** in `repository.kanso`, **cancelled** a live `piers` dispatch mid-flight, and hit a **10-minute GitHub Pages `syncing_files` timeout**.
 
-This plan audits every layer of the `/mnt/sharedroot/projects/Kanso-Project/` ecosystem (14 repositories, 29 workflow files, `_repo_generator.py`, `verify_all.py`, `e2e_v630_suite.py`, `release_addon.py`, and `kanso-project.github.io`) and proposes a phased redesign to cut end-to-end deployment from **14–23 minutes down to ~2.5–5 minutes**, cut local & CI testing time by **60–70%**, eliminate every dispatch race and redundant test run, and unify multi-addon/multi-channel releases behind a single workspace CLI.
+This plan audits every layer of the `<workspace-root>/` ecosystem (14 repositories, 29 workflow files, `_repo_generator.py`, `verify_all.py`, `e2e_v630_suite.py`, `release_addon.py`, and `kanso-project.github.io`) and proposes a phased redesign to cut end-to-end deployment from **14–23 minutes down to ~2.5–5 minutes**, cut local & CI testing time by **60–70%**, eliminate every dispatch race and redundant test run, and unify multi-addon/multi-channel releases behind a single workspace CLI.
 
 ---
 
@@ -103,14 +103,14 @@ flowchart TD
 
 ### Component 1 — Org Reusable Workflows & Add-on CI/Release (`Kanso-Project/.github` + Add-on Repos)
 
-#### [MODIFY] [reusable-kodi-release.yml](file:///mnt/sharedroot/projects/Kanso-Project/.github/.github/workflows/reusable-kodi-release.yml)
+#### [MODIFY] [reusable-kodi-release.yml](<workspace-root>/.github/.github/workflows/reusable-kodi-release.yml)
 - **Stop broken `channel=repo` dispatches for bare `vX.Y.Z` tags:** Currently lines 143–149 map any tag without `omega`/`piers` to `CHANNEL="repo"` and dispatch `repository.kanso`, which fails on every `omega`/`piers` addon (`repo/plugin.video.kanso` doesn't exist) and cancels real channel dispatches.
   - Change default fallback when `channel == 'auto'` and tag has no `.omega.` / `.piers.` suffix: **skip `repository.kanso` dispatch** with an info log (`Bare tag vX.Y.Z published to GitHub Releases; skipping repository.kanso channel dispatch (use explicit channel: repo for universal/repo addons)`).
   - Universal/`repo` addons (`repository.kanso`, `resource.images.studios.kanso.coloured`, `resource.images.studios.kanso.white`) and single-channel `main`-branch addons (`metadata.anime.kanso` → `channel: omega`, `service.kanso.flaresolverr` → `channel: omega`) pass explicit `channel:` in their `release.yml`.
 - **Add optional `skip_repo_dispatch: boolean` input** (default `false`) or commit/tag convention, and **deterministic ZIP timestamps** (`ZipInfo.date_time = (2026, 1, 1, 0, 0, 0)`) so ZIPs are reproducible.
 - **Drop `fetch-depth: 0`** on checkout (`fetch-depth: 1` saves git clone time on tag builds) and remove unused `actions/upload-artifact@v4` (nobody downloads `addon-dist`!).
 
-#### [MODIFY] [reusable-kodi-test.yml](file:///mnt/sharedroot/projects/Kanso-Project/.github/.github/workflows/reusable-kodi-test.yml)
+#### [MODIFY] [reusable-kodi-test.yml](<workspace-root>/.github/.github/workflows/reusable-kodi-test.yml)
 - Add `cache: 'pip'` to `actions/setup-python@v6` (cuts dependency install time across every companion addon).
 - Standardize `ci.yml` across `plugin.autowidget.kanso`, `service.scraper.kanso`, and `service.kanso.megacloud` to `branches: [main]` (matching the other 8 repos so mechanical `omega`/`piers` release-merge pushes don't spawn 6 redundant runners).
 - Add explicit `channel: omega` to `metadata.anime.kanso/.github/workflows/release.yml` and `service.kanso.flaresolverr/.github/workflows/release.yml`, and explicit `channel: repo` to `resource.images.studios.kanso.{coloured,white}/.github/workflows/release.yml`.
@@ -119,7 +119,7 @@ flowchart TD
 
 ### Component 2 — `repository.kanso` & `kanso-project.github.io` Deployment Pipeline
 
-#### [MODIFY] [ci.yml](file:///mnt/sharedroot/projects/Kanso-Project/repository.kanso/.github/workflows/ci.yml)
+#### [MODIFY] [ci.yml](<workspace-root>/repository.kanso/.github/workflows/ci.yml)
 - Add `paths:` filter so `repository.kanso` CI **never** triggers on automated submodule pointer commits (`chore(repo): update ...`):
 ```yaml
 on:
@@ -135,7 +135,7 @@ on:
     branches: [main]
 ```
 
-#### [MODIFY] [update_modules.yml](file:///mnt/sharedroot/projects/Kanso-Project/repository.kanso/.github/workflows/update_modules.yml)
+#### [MODIFY] [update_modules.yml](<workspace-root>/repository.kanso/.github/workflows/update_modules.yml)
 - **Support batched multi-addon / multi-channel dispatch (`types: [update, batch_update]`):**
   - `batch_update` accepts `client_payload.updates` (array of `{"addon_id", "channel", "tag"}`), pinning ALL listed submodules in **one single commit** and **one single Pages push**!
   - Also add `pins` JSON input on `workflow_dispatch` so `kanso_release.py` (or a human) can batch-pin specific tags without triggering `sync_remote` on unrelated addons.
@@ -146,28 +146,28 @@ on:
   - Still writes a clean single-commit orphan push to `kanso-project.github.io` (keeping remote repo size flat at ~72 MB, zero git history growth), while unchanged file hashes stay 100% deterministic for GitHub Pages' CDN diffing.
 - **Fail-safe validation:** Keep `_repo_generator.verify_output(dist_pages)` inline (~0.3s) before pushing to `kanso-project.github.io` — this is the ONLY check `repository.kanso` needs after addon tests have already passed.
 
-#### [MODIFY] [_repo_generator.py](file:///mnt/sharedroot/projects/Kanso-Project/repository.kanso/_repo_generator.py)
+#### [MODIFY] [_repo_generator.py](<workspace-root>/repository.kanso/_repo_generator.py)
 - Make `_package_addon_zip()` deterministic (fixed `ZipInfo.date_time = (2026, 1, 1, 0, 0, 0)` and deterministic permissions).
 - Add `--previous-dir <path>` (incremental reuse of unchanged `<addon_id>-<version>.zip` + `.sha256` + loose assets) and optional `--release-zips-dir <path>` (to drop in pre-built GitHub Release ZIPs directly for byte-for-byte SHA-256 parity!).
 - Make `_write_dir_index()` deterministic for unchanged folders (avoiding gratuitous `index.html` diffs).
-- Add unit tests in [test_addon_integrity.py](file:///mnt/sharedroot/projects/Kanso-Project/repository.kanso/tests/test_addon_integrity.py) verifying deterministic ZIP SHA-256 stability and incremental `--previous-dir` reuse.
+- Add unit tests in [test_addon_integrity.py](<workspace-root>/repository.kanso/tests/test_addon_integrity.py) verifying deterministic ZIP SHA-256 stability and incremental `--previous-dir` reuse.
 
 #### Workspace Cleanup (Local Disk Hygiene)
-- Re-pack / shallow-reset local `/mnt/sharedroot/projects/Kanso-Project/kanso-project.github.io/.git` (currently **`1.1 GB`** from historical force-pushed orphan commits vs `58 MB` actual remote size) via `git gc --prune=now --aggressive` or fresh `--depth=1` fetch (reclaiming **~1.05 GB**).
+- Re-pack / shallow-reset local `<workspace-root>/kanso-project.github.io/.git` (currently **`1.1 GB`** from historical force-pushed orphan commits vs `58 MB` actual remote size) via `git gc --prune=now --aggressive` or fresh `--depth=1` fetch (reclaiming **~1.05 GB**).
 
 ---
 
 ### Component 3 — Testing & CI Speedup (`plugin.video.kanso`)
 
-#### [NEW] [_ast_cache.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/tests/lint/_ast_cache.py)
+#### [NEW] [_ast_cache.py](<workspace-root>/plugin.video.kanso/tests/lint/_ast_cache.py)
 - Shared module-level cache (`get_parsed_ast(path)` / `get_file_text(path)` / `iter_addon_asts()` / `iter_test_asts()`) keyed by `(normpath, st_mtime_ns, st_size)`.
 - Wire into:
-  - [test_ast_integrity.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/tests/lint/test_ast_integrity.py)
-  - [test_suite_quality.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/tests/lint/test_suite_quality.py)
-  - [test_settings_schema_and_code_references.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/tests/unit/test_settings_schema_and_code_references.py)
+  - [test_ast_integrity.py](<workspace-root>/plugin.video.kanso/tests/lint/test_ast_integrity.py)
+  - [test_suite_quality.py](<workspace-root>/plugin.video.kanso/tests/lint/test_suite_quality.py)
+  - [test_settings_schema_and_code_references.py](<workspace-root>/plugin.video.kanso/tests/unit/test_settings_schema_and_code_references.py)
 - **Measured impact:** Cuts these 65 lint tests from **`42.4s` → `~2–3s`** (~40s saved on every single local and CI run, with zero change to what is checked!).
 
-#### [MODIFY] [audit_function_coverage.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/scripts/audit_function_coverage.py) & [verify_all.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/scripts/verify_all.py)
+#### [MODIFY] [audit_function_coverage.py](<workspace-root>/plugin.video.kanso/scripts/audit_function_coverage.py) & [verify_all.py](<workspace-root>/plugin.video.kanso/scripts/verify_all.py)
 - **Parallel xdist coverage (`-n auto`) in `audit_function_coverage.py`:**
   - Add `--workers auto` (defaulting to `auto` when `pytest-xdist` is available and running full suite).
   - Add a lightweight pytest plugin (`_XdistCoveragePlugin`) that starts `ExecutionTracer` inside each xdist worker process, writes each worker's hit `(rel_path, func_name)` set and imported module names to a temp JSON shard in `KANSO_COV_SHARD_DIR`, and merges shards via `set.union()` in the controller before computing the exact same 100% module / `>= 95%` function coverage gate!
@@ -175,7 +175,7 @@ on:
 - **Use `-n auto` in `verify_all.py` `--skip-coverage` mode too** (fixes Python 3.11's `248s` slowness immediately → `~55s`).
 - **Expected local `verify_all.py --fail-below 95` runtime:** Drops from **`153s` → `~45–55s`**!
 
-#### [MODIFY] [ci.yml](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/.github/workflows/ci.yml) & [release.yml](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/.github/workflows/release.yml)
+#### [MODIFY] [ci.yml](<workspace-root>/plugin.video.kanso/.github/workflows/ci.yml) & [release.yml](<workspace-root>/plugin.video.kanso/.github/workflows/release.yml)
 - Add `cache: 'pip'` to `actions/setup-python@v6` (`cache-dependency-path: plugin.video.kanso/requirements-dev.txt`).
 - Split `verify_all.py` and `e2e_v630_suite.py` into **two parallel jobs** (`verify-and-coverage` and `e2e-suite`) in `ci.yml` so `e2e_v630_suite.py` (`~60s` in CI) runs concurrently instead of adding 60s on top of `verify_all.py`!
 - In `release.yml`, apply your chosen **Option 1A / 1B / 1C** so tagging `main` + `omega` + `piers` no longer spawns **12 redundant Python runners** (and update `tests/e2e_v630/suite_cr.py` if Option 1B is chosen).
@@ -184,8 +184,8 @@ on:
 
 ### Component 4 — Unified Workspace Management & Release Orchestration (`development.kanso`)
 
-#### [NEW] [kanso_release.py](file:///mnt/sharedroot/projects/Kanso-Project/development.kanso/scripts/kanso_release.py)
-A single, battle-tested, config-driven release orchestrator covering **all 11 Kodi add-on repos** under `/mnt/sharedroot/projects/Kanso-Project/` (registered in `development.kanso/scripts/SCRIPTS.md`):
+#### [NEW] [kanso_release.py](<workspace-root>/development.kanso/scripts/kanso_release.py)
+A single, battle-tested, config-driven release orchestrator covering **all 11 Kodi add-on repos** under `<workspace-root>/` (registered in `development.kanso/scripts/SCRIPTS.md`):
 - **Repo registry** declaring each addon's `channels` (`('omega', 'piers')`, `('omega',)`, or `('repo',)`), `news.txt`/`changelog.txt` format, channel `<import>` pin preservation rules, and dependency order (`service.kanso` → `service.kanso.megacloud` → `service.scraper.kanso` → `context.kanso` / `service.subtitles.kanso` → `plugin.video.kanso`, plus standalone `plugin.autowidget.kanso`, etc.).
 - **Single-command multi-addon release workflow:**
   ```bash
@@ -203,10 +203,10 @@ A single, battle-tested, config-driven release orchestrator covering **all 11 Ko
   4. Always returns checkout to `main`, commits with `--no-gpg-sign`, tags with `--no-sign`.
   5. Pushes all branches/tags, waits for GitHub Releases, sends **one single `batch_update` dispatch** to `repository.kanso`, monitors `pages-build-deployment` (auto-retrying once if GitHub Pages stalls/times out in `syncing_files`!), verifies live CDN `addons.xml` / `.gz` / `.md5` / `.sha256` + ZIP contents on every channel, and fast-forward syncs local `repository.kanso`.
 
-#### [NEW] [kanso_status.py](file:///mnt/sharedroot/projects/Kanso-Project/development.kanso/scripts/kanso_status.py)
+#### [NEW] [kanso_status.py](<workspace-root>/development.kanso/scripts/kanso_status.py)
 - Fast (~2s) read-only workspace dashboard across all 14 repositories showing: current branch, dirty files, local vs `origin` ahead/behind, `addon.xml` versions on `main`/`omega`/`piers`, `repository.kanso` pinned submodule versions, and live CDN versions (flagging any channel drift or unreleased fixes at a glance).
 
-#### [MODIFY] [release_addon.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/scripts/release_addon.py) & [AUTOMATION.md](file:///mnt/sharedroot/projects/Kanso-Project/development.kanso/docs/AUTOMATION.md) & [TESTING.md](file:///mnt/sharedroot/projects/Kanso-Project/development.kanso/docs/TESTING.md)
+#### [MODIFY] [release_addon.py](<workspace-root>/plugin.video.kanso/scripts/release_addon.py) & [AUTOMATION.md](<workspace-root>/development.kanso/docs/AUTOMATION.md) & [TESTING.md](<workspace-root>/development.kanso/docs/TESTING.md)
 - Update legacy `release_addon.py`'s `verify_live_cdn()` to check `/omega/zips/` and `/piers/zips/` (so existing `suite_cr.py` tests keep passing while pointing interactive users to `development.kanso/scripts/kanso_release.py`).
 - Fix stale paths in `TESTING.md` (`development.kanso/scripts/verify_kanso_ecosystem.py`, `scripts/e2e_v630_suite.py`) and document the streamlined batch pipeline in `AUTOMATION.md` and `development.kanso/scripts/SCRIPTS.md`.
 

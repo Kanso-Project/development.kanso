@@ -52,7 +52,7 @@ flowchart TD
 
 ### 1. Repository Tracking & `.gitignore`
 
-#### [MODIFY] [.gitignore](file:///mnt/sharedroot/projects/Kanso-Project/database.anime.kanso/.gitignore)
+#### [MODIFY] [.gitignore](<workspace-root>/database.anime.kanso/.gitignore)
 - Remove `data/` from `.gitignore` so all 15 `data/anime_metadata_*.db` files are tracked in git.
 - Keep `dist/`, `.cache/`, `.cache-pack/`, `.seed/`, `data/*.tmp`, and `*.candidate.db` ignored (ephemeral build outputs, cache, and atomic temp files).
 
@@ -60,7 +60,7 @@ flowchart TD
 
 ### 2. Atomic Content-Hash Gating & Fail-Safe Preservation in `harvest_services.py`
 
-#### [MODIFY] [harvest_services.py](file:///mnt/sharedroot/projects/Kanso-Project/database.anime.kanso/scripts/harvest_services.py)
+#### [MODIFY] [harvest_services.py](<workspace-root>/database.anime.kanso/scripts/harvest_services.py)
 1. **Atomic temp-file writes + logical content-hash gating in `_init_service_db()` / `_finalize_service_db()`:**
    - `_init_service_db(db_path, source_name, source_url)` creates `f"{db_path}.tmp"` instead of deleting `db_path` upfront, storing `(db_path, tmp_path)` in a small module registry keyed by `id(conn)`.
    - `_finalize_service_db(conn, row_count)` commits, `ANALYZE`s, `VACUUM`s, closes the temp DB, and computes a deterministic SHA-256 over all non-`service_meta` tables (`_compute_service_db_content_hash()`).
@@ -74,7 +74,7 @@ flowchart TD
 
 ### 3. Hybrid CI Workflow (`update-mappings.yml`)
 
-#### [MODIFY] [update-mappings.yml](file:///mnt/sharedroot/projects/Kanso-Project/database.anime.kanso/.github/workflows/update-mappings.yml)
+#### [MODIFY] [update-mappings.yml](<workspace-root>/database.anime.kanso/.github/workflows/update-mappings.yml)
 1. **Add `commit_data` boolean input** to `workflow_dispatch` (default `false`) to allow forcing a `data/` commit on any manual run.
 2. **Keep `kanso-api-cache-v2-*` + `cache-snapshot` intact** for fast daily incremental runs (`~2.5 min`) and 30-day negative-cache persistence.
 3. **Commit changed `data/*.db` files back to `main`** inside `build-and-publish` (before `update-readme`) whenever `DAY_OF_WEEK == 7` (Sunday), `inputs.full_seed == true`, or `inputs.commit_data == true`:
@@ -87,13 +87,13 @@ flowchart TD
 
 ### 4. Unit Tests & README Alignment
 
-#### [MODIFY] [test_mappings_pipeline.py](file:///mnt/sharedroot/projects/Kanso-Project/database.anime.kanso/tests/test_mappings_pipeline.py)
+#### [MODIFY] [test_mappings_pipeline.py](<workspace-root>/database.anime.kanso/tests/test_mappings_pipeline.py)
 - Add hermetic tests verifying:
   1. `_init_service_db` / `_finalize_service_db` writes atomically via `.tmp`, leaves an identical existing DB untouched (preserving bytes/mtime when logical rows are unchanged), and replaces it when a row changes.
   2. Bulk harvester outage fallback preserves an existing `data/*.db` when the upstream fetch raises an error.
   3. `harvest_trakt_anizip_simkl_filler` rehydrates `filler_shows` / `filler_ranges` from an existing `data/anime_metadata_filler_ranges.db` even with an empty `.cache`.
 
-#### [MODIFY] [README.md](file:///mnt/sharedroot/projects/Kanso-Project/database.anime.kanso/README.md)
+#### [MODIFY] [README.md](<workspace-root>/database.anime.kanso/README.md)
 - Document the hybrid durability model: committed `data/*.db` (15 source DBs in git) + `api_cache.db` (Actions Cache + `cache-snapshot` prerelease) + `dist/` outputs in GitHub Releases.
 - Remove stale hardcoded `v2.7`/`v2.8` row counts from Sections 2.1, 3.2, 4, and remove the duplicate Section 6 (`L460`), referencing the auto-generated `PIPELINE-METRICS` table for live numbers.
 - Update `anime_metadata.db` schema description and ER diagram to `v2.9` (slim schema: `anime_metadata`, `external_ids`, `build_meta`).
@@ -115,7 +115,7 @@ flowchart TD
 
 ### Automated Tests
 ```bash
-cd /mnt/sharedroot/projects/Kanso-Project/database.anime.kanso
+cd <workspace-root>/database.anime.kanso
 ruff check --select=E9,F63,F7,F82 scripts tests
 python3 -m compileall -q scripts tests
 python3 -W default -m unittest discover -s tests -p "test_*.py" -v

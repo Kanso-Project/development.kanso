@@ -1,6 +1,6 @@
 # Official Kodi Naming, Packaging & SWIG Standards (`docs/KODI_STANDARDS.md`)
 
-Derived from Kodi Wiki ([Add-on structure](https://kodi.wiki/view/Add-on_structure), [Add-on rules](https://kodi.wiki/view/Add-on_rules), [About Add-ons](https://kodi.wiki/view/About_Add-ons)), `kodi-addon-checker`, and `/mnt/sharedroot/projects/Github/xbmc/xbmc/addons/addoninfo/AddonInfo.cpp`.
+Derived from Kodi Wiki ([Add-on structure](https://kodi.wiki/view/Add-on_structure), [Add-on rules](https://kodi.wiki/view/Add-on_rules), [About Add-ons](https://kodi.wiki/view/About_Add-ons)), `kodi-addon-checker`, and upstream Kodi `xbmc/addons/addoninfo/AddonInfo.cpp`.
 
 ---
 
@@ -25,7 +25,7 @@ Derived from Kodi Wiki ([Add-on structure](https://kodi.wiki/view/Add-on_structu
 - `<requires><import addon="xbmc.python" version="3.0.1"/></requires>` for Python 3 Kodi 20/21/22 add-ons (or `kodi.resource` `1.0.0` for image resource packs).
 - `<extension point="xbmc.addon.metadata">` includes `<summary lang="en_GB">` (or `en`), `<description lang="en_GB">`, `<platform>all</platform>`, `<license>`, `<source>`, and `<assets>` (`icon.png`, optional `fanart.jpg`, `clearlogo.png`, `poster.png`, `screenshot`).
 - Localization uses GNU gettext `resources/language/resource.language.en_gb/strings.po` (`#30000`–`#30999`); legacy `strings.xml` is forbidden.
-- UNIX LF line endings, lowercase file paths inside `resources/`, zero `.pyc`/`.pyo`/`.dll`/`.so` binaries, and zero `tests/`, `docs/`, `scratch/`, or `.git/` folders in release ZIPs.
+- UNIX LF line endings, no UTF-8 BOM, `0644` permissions on text/changelog/license files, lowercase file paths inside `resources/`, zero `.pyc`/`.pyo`/`.dll`/`.so` binaries, and zero `AGENTS.md`, `WORKSPACE_AGENTS.md`, `AGENTS.local.md`, `.agents/`, `.gemini/`, `tests/`, `docs/`, `scratch/`, or `.git/` entries in release ZIPs.
 
 ---
 

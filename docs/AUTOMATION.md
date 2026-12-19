@@ -24,7 +24,7 @@ Every add-on repository uses tag-driven releases (`v*`) via `.github/workflows/r
 
 ## 2. Unified Workspace Release & Status CLIs
 
-Run from `/mnt/sharedroot/projects/Kanso-Project`:
+Run from `<workspace-root>/`:
 - **Workspace & CDN Parity Dashboard:**
   ```bash
   python3 development.kanso/scripts/kanso_status.py --cdn

@@ -46,7 +46,7 @@ This plan delivers two user-requested UI/settings upgrades in **`plugin.video.ka
 
 ### Component 1: Localization Strings (`strings.po`) & Settings Schema (`settings.xml`)
 
-#### [MODIFY] [strings.po](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/language/resource.language.en_gb/strings.po)
+#### [MODIFY] [strings.po](<workspace-root>/plugin.video.kanso/resources/language/resource.language.en_gb/strings.po)
 Allocate unused add-on string IDs strictly inside Kodi's `30000`–`30999` range:
 - **Individual Watchlist Labels (`#30490`–`#30493`):**
   - `#30490`: `AniList Watchlist`
@@ -62,7 +62,7 @@ Allocate unused add-on string IDs strictly inside Kodi's `30000`–`30999` range
   - `#30621` / `#30622`: `Show "View Uncached"` + help text
   - `#30623` / `#30624`: `Show "View Embeds"` + help text
 
-#### [MODIFY] [settings.xml](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/settings.xml)
+#### [MODIFY] [settings.xml](<workspace-root>/plugin.video.kanso/resources/settings.xml)
 1. **`Category: Menu Customization` (`group id="1"`):**
    - Update `menu.mainmenu.order` `<default>` from `watchlist,...` to `watchlist_anilist,watchlist_kitsu,watchlist_mal,watchlist_simkl,...`.
    - Update `menu.mainmenu.config` `<default>` from `watchlist,...` to `watchlist_anilist,watchlist_kitsu,watchlist_mal,watchlist_simkl,...`.
@@ -149,7 +149,7 @@ flowchart LR
     D1 & D2 & D3 & D4 -->|"only if signed in & enabled\nin Settings -> Watchlist"| E["Home Screen Menu"]
 ```
 
-#### [MODIFY] [menu_order.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/windows/menu_order.py)
+#### [MODIFY] [menu_order.py](<workspace-root>/plugin.video.kanso/resources/lib/windows/menu_order.py)
 - Define `WATCHLIST_MENU_IDS = ('watchlist_anilist', 'watchlist_kitsu', 'watchlist_mal', 'watchlist_simkl')`.
 - Replace `('watchlist', 30162, True, 'my_anime.png')` at the top of `DEFAULT_MENU_ITEMS` with the 4 individual entries (27 total items):
   ```python
@@ -166,7 +166,7 @@ flowchart LR
     - If `not order_setting` and none of `WATCHLIST_MENU_IDS` (nor `'watchlist'`) are in `enabled_set`, auto-enable `WATCHLIST_MENU_IDS` (preserving legacy pre-order-customization auto-inclusion).
     - If `order_setting` IS set and `'watchlist'` was absent from `config_list` (user deliberately hid Watchlist), keep all 4 disabled.
 
-#### [MODIFY] [WatchlistIntegration.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/WatchlistIntegration.py)
+#### [MODIFY] [WatchlistIntegration.py](<workspace-root>/plugin.video.kanso/resources/lib/WatchlistIntegration.py)
 - Extend `add_watchlist(items, flavor_name=None)`:
   ```python
   def add_watchlist(items, flavor_name=None):
@@ -180,7 +180,7 @@ flowchart LR
       return items
   ```
 
-#### [MODIFY] [Main.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/Main.py)
+#### [MODIFY] [Main.py](<workspace-root>/plugin.video.kanso/resources/lib/Main.py)
 - In `_collect_category_menu_items('main', ...)`:
   - Register individual flavor generators alongside legacy `'watchlist'`:
     ```python
@@ -196,7 +196,7 @@ flowchart LR
     ```
   - In legacy unordered fallback (`order_ids` is `None`): if any `watchlist_*` ID is present in `enabled_ids`, render only those enabled `watchlist_*` items in canonical order; otherwise fall back to `items_by_id['watchlist']()` so existing unordered profiles behave identically.
 
-#### [MODIFY] [database_sync.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/ui/database_sync.py)
+#### [MODIFY] [database_sync.py](<workspace-root>/plugin.video.kanso/resources/lib/ui/database_sync.py)
 - Add non-destructive `_migrate_legacy_watchlist_menu()` helper invoked during version upgrade in `_check_first_time()` so existing upgrading profiles automatically expand legacy `'watchlist'` in `menu.mainmenu.order` and `menu.mainmenu.config` in-place once.
 
 ---
@@ -215,7 +215,7 @@ flowchart TD
     MODES --> BAR["Render horizontal filter bar (id=200)\nActive highlight + live (N) counts"]
 ```
 
-#### [MODIFY] [__init__.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/pages/__init__.py)
+#### [MODIFY] [__init__.py](<workspace-root>/plugin.video.kanso/resources/lib/pages/__init__.py)
 - In `_torrent_sources_worker()` (lines 441–454), enforce `show.uncached` even on `database.get()` scraper cache hits:
   ```python
   cached_list = all_sources.get('cached', [])
@@ -223,7 +223,7 @@ flowchart TD
   ```
   This guarantees disabling `Settings → Scraping → Scrape Uncached Sources` immediately stops uncached sources from returning without waiting for the scraper cache TTL to expire.
 
-#### [MODIFY] [source_select.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/windows/source_select.py)
+#### [MODIFY] [source_select.py](<workspace-root>/plugin.video.kanso/resources/lib/windows/source_select.py)
 - Define the 5 canonical filter modes and button IDs:
   ```python
   _FILTER_MODES = (
@@ -259,7 +259,7 @@ flowchart TD
   - `controlId in (201, 202, 203, 204, 205)`: switches directly to the corresponding mode (if enabled), refreshes list & properties without breaking focus.
   - `controlId == 15`: backward-compatible cycle-next through `enabled_modes`.
 
-#### [MODIFY] [source_select.xml](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/skins/Default/1080i/source_select.xml) & [source_select_alt.xml](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/skins/Default/1080i/source_select_alt.xml)
+#### [MODIFY] [source_select.xml](<workspace-root>/plugin.video.kanso/resources/skins/Default/1080i/source_select.xml) & [source_select_alt.xml](<workspace-root>/plugin.video.kanso/resources/skins/Default/1080i/source_select_alt.xml)
 Apply identical layout updates to both skin XMLs (preserving `source_select_alt.xml`'s `<autoscroll>true</autoscroll>`):
 1. Replace top-left single button `id="15"` (`top=85, left=80`) with a non-focusable active-filter status label (`left=80, top=95, width=410, height=40`) displaying `$INFO[Window().Property(filter.active_label)]` (no overlap with clearlogo `id="1001"` at `left=500..800`).
 2. Adjust Sources List `id="1000"` height `920 → 840` (7 full `120px` rows cleanly, `top=150..990`) and scrollbar `id="17"` height `838 → 840`, updating list navigation to `<onup>200</onup>` and `<ondown>200</ondown>` (and scrollbar `<onup>1000</onup>` / `<ondown>200</ondown>`).
@@ -270,7 +270,7 @@ Apply identical layout updates to both skin XMLs (preserving `source_select_alt.
 
 ### Component 4: Unit Tests & Registry Parity
 
-#### [MODIFY] [test_menu_order.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/tests/unit/test_menu_order.py)
+#### [MODIFY] [test_menu_order.py](<workspace-root>/plugin.video.kanso/tests/unit/test_menu_order.py)
 - Update expected Home menu item count (`24` → `27`) and verify all 4 individual watchlist entries (`watchlist_anilist`, `watchlist_kitsu`, `watchlist_mal`, `watchlist_simkl`) with their icons (`anilist.png`, `kitsu.png`, `myanimelist.png`, `simkl.png`).
 - Add tests covering:
   - Legacy `'watchlist'` in-place expansion in `load_menu_order()` (both when enabled and when explicitly hidden in a custom order).
@@ -278,7 +278,7 @@ Apply identical layout updates to both skin XMLs (preserving `source_select_alt.
   - Unauthenticated watchlists rendering 0 Home items even when enabled in Menu Customization.
   - `SyncDatabase._migrate_legacy_watchlist_menu()` idempotency.
 
-#### [NEW] [test_source_select_filters.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/tests/unit/test_source_select_filters.py)
+#### [NEW] [test_source_select_filters.py](<workspace-root>/plugin.video.kanso/tests/unit/test_source_select_filters.py)
 - Comprehensive unit tests covering:
   - Default view (`both`) shows Cached Torrents + Embeds (+ Cloud/Local/Hoster) and **excludes** uncached torrents even when `show.uncached=True`.
   - All 5 filter modes (`both`, `both_uncached`, `cached`, `uncached`, `embeds`) via `onClick(201..205)` and legacy `onClick(15)` cycle.
@@ -289,7 +289,7 @@ Apply identical layout updates to both skin XMLs (preserving `source_select_alt.
     - And in `pages.Sources._torrent_sources_worker` (strips cached uncached items from `database.get()` cache hits when `show.uncached=False`).
   - Verified under `KodiProfile('22', strict_skin_controls=True)` against both `source_select.xml` and `source_select_alt.xml`.
 
-#### [MODIFY] [test_all_settings_outcomes.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/tests/unit/test_all_settings_outcomes.py)
+#### [MODIFY] [test_all_settings_outcomes.py](<workspace-root>/plugin.video.kanso/tests/unit/test_all_settings_outcomes.py)
 - Add the 6 new `source_select.filter*` setting IDs to `SORT_AND_FILTER_SETTING_IDS` (`48` → `54`), update total setting count assertion (`544` → `550`), and add behavioral outcome checks in `test_category_7_sort_and_filter_settings_outcomes()`.
 
 ---
@@ -297,14 +297,14 @@ Apply identical layout updates to both skin XMLs (preserving `source_select_alt.
 ## Verification Plan
 
 ### Automated Tests
-Run from `/mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso`:
+Run from `<workspace-root>/plugin.video.kanso`:
 ```bash
 python3 -m pytest tests/unit/test_menu_order.py tests/unit/test_source_select_filters.py tests/unit/test_settings_schema_and_code_references.py tests/unit/test_all_settings_outcomes.py -v
 python3 scripts/verify_all.py --fail-below 95
 python3 scripts/e2e_v630_suite.py
 ```
 
-### Manual Verification (after release on `10.13.0.16`)
+### Manual Verification (after release on `<device-ip>`)
 1. Open **Settings → Menu Customization → Main Menu**: confirm **AniList Watchlist**, **Kitsu Watchlist**, **MyAnimeList Watchlist**, and **Simkl Watchlist** each appear with their own icons and can be moved/hidden independently on the Home screen.
 2. Open **Settings → Sort & Filter → Scraper Results**:
    - Confirm toggling **Enable Scraper Result Filters** hides/shows the 5 sub-toggles and hides/shows the filter bar in Source Select.

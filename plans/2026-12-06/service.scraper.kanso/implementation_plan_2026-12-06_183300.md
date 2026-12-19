@@ -12,13 +12,13 @@ Split Kanso's **6 Torrent providers** (`nyaa`, `animetosho`, `nekobt`, `torrenti
 
 ## Research Findings: Exact Umbrella & CocoScrapers Contract
 
-Direct read-only inspection of `/mnt/sharedroot/projects/Github/script.module.cocoscrapers/` (`v1.0.45`) and `/mnt/sharedroot/projects/Github/umbrellaplug.github.io/omega/zips/plugin.video.umbrella/plugin.video.umbrella-6.8.04.zip` revealed the exact runtime contract we must satisfy:
+Direct read-only inspection of `<upstream-src>/script.module.cocoscrapers/` (`v1.0.45`) and `<upstream-src>/umbrellaplug.github.io/omega/zips/plugin.video.umbrella/plugin.video.umbrella-6.8.04.zip` revealed the exact runtime contract we must satisfy:
 
 1. **Discovery (`umbrella/resources/lib/modules/control.py:799`):**
    Umbrella queries Kodi JSON-RPC `Addons.GetAddons(type="xbmc.python.module", properties=["thumbnail", "name"])`. It does **not** restrict the addon ID prefix — any enabled add-on declaring `<extension point="xbmc.python.module" library="lib" />` appears in the picker.
 2. **Import & Module Name Rule (`umbrella/resources/lib/modules/tools.py:136-146` & `sources.py:1890-1898`):**
    ```python
-   sys.path.append(xbmcvfs.translatePath(f'special://home/addons/{addonid}/lib'))
+   sys.path.append(xbmcvfs.translatePath(f'special:/<user-home>/{addonid}/lib'))
    pkg_name = addonid.split('.')[-1]
    fs_sources = getattr(import_module(pkg_name), 'sources')
    ```
@@ -117,7 +117,7 @@ flowchart TD
 ## Proposed Changes
 
 ### Phase 1: New Repository `Kanso-Project/service.scraper.kanso` — Core Runtime & Manifest
-Create `/mnt/sharedroot/projects/Kanso-Project/service.scraper.kanso/` (with `main`, `omega`, `piers` branches, CI & Release workflows, and full pytest suite):
+Create `<workspace-root>/service.scraper.kanso/` (with `main`, `omega`, `piers` branches, CI & Release workflows, and full pytest suite):
 
 #### [NEW] `addon.xml`
 - ID: `service.scraper.kanso`, Name: `Kanso Scrapers`, Provider: `Kanso Project`, Version: `1.0.0` (branch tags `v1.0.0.omega.1` / `v1.0.0.piers.1`).
@@ -202,8 +202,8 @@ Create `/mnt/sharedroot/projects/Kanso-Project/service.scraper.kanso/` (with `ma
    - `python3 scripts/verify_all.py --fail-below 95` (preserving 100% module coverage, `>= 95%` function coverage, AST leaf-isolation guard, zero warnings).
    - `python3 scripts/e2e_v630_suite.py` (all 140 E2E tests green).
 3. **Full Kanso-Project ecosystem & live CDN gates:**
-   - `python3 /mnt/sharedroot/projects/Kanso-Project/development.kanso/scripts/verify_kanso_ecosystem.py`
-   - `python3 /mnt/sharedroot/projects/Kanso-Project/development.kanso/scripts/audit_rebrand.py`
+   - `python3 <workspace-root>/development.kanso/scripts/verify_kanso_ecosystem.py`
+   - `python3 <workspace-root>/development.kanso/scripts/audit_rebrand.py`
    - Watch all GitHub Actions CI + Release + `repository.kanso` + `kanso-project.github.io` workflows to completion and verify live SHA-256 manifests for both `omega` and `piers` channels.
 
 ### Manual Verification (After User Updates Device via Kodi Repo)

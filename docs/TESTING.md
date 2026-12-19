@@ -4,7 +4,7 @@
 
 Every unit, integration, and lint test across all `Kanso-Project` repositories runs **100% offline**:
 - `tests/conftest.py` installs `_hermetic_socket_connect` to block live external network connections and registers deterministic Kodi 21 (`Omega`) and Kodi 22 (`Piers`) SWIG mocks (`tests/kodi_profile.py`).
-- Never make live HTTP calls or touch production ONN hardware (`10.13.0.16`) during automated tests.
+- Never make live HTTP calls or touch live Kodi test devices during automated tests.
 
 ---
 
@@ -19,9 +19,9 @@ Every unit, integration, and lint test across all `Kanso-Project` repositories r
 
 ## 3. Ecosystem & Per-Repo Commands
 
-Run from `/mnt/sharedroot/projects/Kanso-Project`:
+Run from `<workspace-root>/`:
 ```bash
-python3 /mnt/sharedroot/projects/Kanso-Project/development.kanso/scripts/verify_kanso_ecosystem.py
+python3 development.kanso/scripts/verify_kanso_ecosystem.py
 ```
 
 Per-repo verification:

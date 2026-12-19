@@ -46,7 +46,7 @@ flowchart TD
 
 ### Component 1 — `Kanso-Project/database.anime.kanso`
 
-#### [MODIFY] [build_mappings.py](file:///mnt/sharedroot/projects/Kanso-Project/database.anime.kanso/scripts/build_mappings.py)
+#### [MODIFY] [build_mappings.py](<workspace-root>/database.anime.kanso/scripts/build_mappings.py)
 - Bump `SCHEMA_VERSION = "2.9"`.
 - Upgrade `ApiCache` (`lines 479–516`) from per-key `.json` files to a single thread-safe SQLite database at `<cache_dir>/api_cache.db`:
   - Schema:
@@ -72,7 +72,7 @@ flowchart TD
 
 ---
 
-#### [MODIFY] [harvest_services.py](file:///mnt/sharedroot/projects/Kanso-Project/database.anime.kanso/scripts/harvest_services.py)
+#### [MODIFY] [harvest_services.py](<workspace-root>/database.anime.kanso/scripts/harvest_services.py)
 - Run `bm.ApiCache(args.cache_dir).migrate_flat_json_dir()` once at startup if legacy flat JSON files exist.
 - Replace all 9 `glob.glob(os.path.join(cache_dir, "<ns>__*.json"))` loops (`anilist`, `simkl`, `trakt`, `trakt_slug`, `anizip`, `afl`, `jikan`, `kitsu`) with `cache.iter_namespace(...)`.
 - **AniList (`harvest_anilist_catalog()`):**
@@ -91,7 +91,7 @@ flowchart TD
 
 ---
 
-#### [MODIFY] [correlate_mappings.py](file:///mnt/sharedroot/projects/Kanso-Project/database.anime.kanso/scripts/correlate_mappings.py)
+#### [MODIFY] [correlate_mappings.py](<workspace-root>/database.anime.kanso/scripts/correlate_mappings.py)
 - **Slim `_write_correlated_metadata_db()` (`lines 1330–1551`):**
   - Drop unused `provenance_json` column from `anime_metadata` (provenance stays in-memory for `correlation_report.json` stats).
   - Drop duplicated tables and indexes from `anime_metadata.db`: `anime_aliases` (plus `idx_meta_aliases_norm`, `idx_meta_aliases_mal`), `franchise_links`, `filler_ranges`, and `metadata_fts`.
@@ -104,7 +104,7 @@ flowchart TD
 
 ---
 
-#### [MODIFY] [validate_mappings.py](file:///mnt/sharedroot/projects/Kanso-Project/database.anime.kanso/scripts/validate_mappings.py)
+#### [MODIFY] [validate_mappings.py](<workspace-root>/database.anime.kanso/scripts/validate_mappings.py)
 - Update `validate_metadata_database()` to verify:
   - `anime_metadata`, `external_ids`, `build_meta` exist and pass integrity + coverage + zero-HTML checks.
   - Dropped bloat objects (`anime_aliases`, `metadata_fts`, `franchise_links`, `filler_ranges` tables and `provenance_json` column) are **absent** from `anime_metadata.db`.
@@ -112,7 +112,7 @@ flowchart TD
 
 ---
 
-#### [MODIFY] [.github/workflows/update-mappings.yml](file:///mnt/sharedroot/projects/Kanso-Project/database.anime.kanso/.github/workflows/update-mappings.yml)
+#### [MODIFY] [.github/workflows/update-mappings.yml](<workspace-root>/database.anime.kanso/.github/workflows/update-mappings.yml)
 - Replace flat `.cache-pack/cache.tar.zst` logic with SQLite `.cache-pack/api_cache.db.zst`:
   1. **Restore 1 (Fast):** `actions/cache/restore@v6` on `path: .cache-pack/api_cache.db.zst`, key `kanso-api-cache-v2-${{ github.run_id }}`, restore-keys `kanso-api-cache-v2-`.
   2. **Restore 2 (Durable fallback):** If `.cache-pack/api_cache.db.zst` is absent, download `api_cache.db.zst` from rolling `cache-snapshot` release (`gh release download cache-snapshot -p api_cache.db.zst -D .cache-pack || true`).
@@ -123,7 +123,7 @@ flowchart TD
 
 ---
 
-#### [MODIFY] [test_mappings_pipeline.py](file:///mnt/sharedroot/projects/Kanso-Project/database.anime.kanso/tests/test_mappings_pipeline.py)
+#### [MODIFY] [test_mappings_pipeline.py](<workspace-root>/database.anime.kanso/tests/test_mappings_pipeline.py)
 - Update `SCHEMA_VERSION` assertion (`"2.9"`).
 - Add hermetic unit tests covering:
   - `ApiCache` SQLite persistence, `migrate_flat_json_dir()`, `iter_namespace()`, and `get_stale_keys()` for `ONGOING`/`UPCOMING` TTLs.
@@ -135,7 +135,7 @@ flowchart TD
 
 ### Component 2 — `Kanso-Project/service.kanso`
 
-#### [MODIFY] [sync.py](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso/resources/lib/kanso_service/sync.py)
+#### [MODIFY] [sync.py](<workspace-root>/service.kanso/resources/lib/kanso_service/sync.py)
 - **Manifest helper upgrade (`_fetch_mappings_manifest_info(file_key='raw')`):**
   - Parse `manifest.json` once per sync call (returning `(raw_sha256, content_sha256)` — keeping `_fetch_mappings_manifest_sha256()` intact as a thin wrapper for backward compatibility with existing tests/mocks!).
 - **Local SHA-256 / Content-SHA Short-Circuit:**
@@ -149,7 +149,7 @@ flowchart TD
     - Write `anime_metadata.db.last_sync` upon successful `update_metadata_db()`.
     - Only stamp `update.time.30` when `ok_map and ok_meta` (preserving automatic failure-retry semantics and keeping existing unit tests green).
 
-#### [MODIFY] [test_service_kanso.py](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso/tests/test_service_kanso.py)
+#### [MODIFY] [test_service_kanso.py](<workspace-root>/service.kanso/tests/test_service_kanso.py)
 - Add unit tests verifying:
   - Local manifest `content_sha256`/`sha256` short-circuits both `update_mappings_db()` and `update_metadata_db()` with **0 `.xz` HTTP requests** and **0 disk writes**.
   - `_maybe_sync_daily_mappings()` syncs `anime_metadata.db` on fresh install, skips it when `anime_metadata.db.last_sync` is `< 7 days` old (still syncing `mappings.db` daily), and re-syncs it once `> 7 days` old.
@@ -158,7 +158,7 @@ flowchart TD
 
 ### Component 3 — `Kanso-Project/plugin.video.kanso` (Compatibility Check + Optional Lockstep Release)
 
-#### [VERIFY] [mappings.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/ui/db/mappings.py) & [test_metadata_db_integration.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/tests/unit/test_metadata_db_integration.py)
+#### [VERIFY] [mappings.py](<workspace-root>/plugin.video.kanso/resources/lib/ui/db/mappings.py) & [test_metadata_db_integration.py](<workspace-root>/plugin.video.kanso/tests/unit/test_metadata_db_integration.py)
 - Verify `get_metadata_db_info()`, `get_offline_anime_metadata()`, `enrich_kodi_items_from_metadata_db()`, and `search_mappings_fts()` work identically against the slim `v2.9` `anime_metadata.db` (no `anime_aliases`, no `metadata_fts`, no `provenance_json`, `external_ids` preserved).
 - Add a test case in `tests/unit/test_database_audit_fixes_and_fallbacks.py` exercising `v2.9` slim `anime_metadata.db` directly.
 - If releasing `service.kanso` `v1.1.4` to `omega`/`piers`, roll `plugin.video.kanso` `v1.3.14` in the same `kanso_release.py` batch so `<import addon="service.kanso"/>` lockstep passes `suite_cr.py` cleanly.
@@ -170,7 +170,7 @@ flowchart TD
 ### Automated Tests
 1. **`database.anime.kanso`:**
    ```bash
-   cd /mnt/sharedroot/projects/Kanso-Project/database.anime.kanso
+   cd <workspace-root>/database.anime.kanso
    ruff check --select E9,F63,F7,F82,F811,F405,F541 scripts tests
    python3 -m compileall -q scripts tests
    python3 -c "import yaml; yaml.safe_load(open('.github/workflows/update-mappings.yml'))"
@@ -178,17 +178,17 @@ flowchart TD
    ```
 2. **`service.kanso`:**
    ```bash
-   cd /mnt/sharedroot/projects/Kanso-Project/service.kanso
+   cd <workspace-root>/service.kanso
    ruff check --select E9,F63,F7,F82,F811,F405,F541 .
    python3 -m compileall -q .
    python3 -W error::ResourceWarning -m pytest -v tests
    ```
 3. **`plugin.video.kanso` + Full Ecosystem Gate:**
    ```bash
-   cd /mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso
+   cd <workspace-root>/plugin.video.kanso
    python3 scripts/verify_all.py --fail-below 95 --workers 4
    python3 scripts/e2e_v630_suite.py
-   python3 /mnt/sharedroot/projects/Kanso-Project/development.kanso/scripts/verify_kanso_ecosystem.py
+   python3 <workspace-root>/development.kanso/scripts/verify_kanso_ecosystem.py
    ```
 
 ### Live Pipeline & Release Verification

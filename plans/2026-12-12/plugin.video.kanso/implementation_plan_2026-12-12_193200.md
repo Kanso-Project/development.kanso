@@ -21,7 +21,7 @@ This plan fixes all four issues across `plugin.video.kanso` and `service.scraper
 > **Cloudflare Challenge Domains Excluded:** Domains returning active Cloudflare Turnstile/Managed challenges (`animepahe.pw`, `www.wcostream.tv`, `kwik.cx`) are **not** bypassed or modified to defeat anti-bot checks. `animepahe.py` already fails fast into a 900s cooldown; `gogoanime.py` will get matching cooldown + mirror-rotation + logging behavior.
 
 > [!NOTE]
-> **Recommended Manual Setting Adjustment on `10.13.0.16` (not modified by code):** Your device currently has `general.timeout = 15`, which cuts off `nyaa`, `animetosho`, `nekobt`, `bitsearch`, `piratebay`, and `hianime` (which complete at 16–22s) on non-rescrape plays. Raising `general.timeout` back to `20–25s` (or enabling `general.smart_tail_cap` with a `25s` timeout) will let those providers complete without needing a manual Rescrape.
+> **Recommended Manual Setting Adjustment on `<device-ip>` (not modified by code):** Your device currently has `general.timeout = 15`, which cuts off `nyaa`, `animetosho`, `nekobt`, `bitsearch`, `piratebay`, and `hianime` (which complete at 16–22s) on non-rescrape plays. Raising `general.timeout` back to `20–25s` (or enabling `general.smart_tail_cap` with a `25s` timeout) will let those providers complete without needing a manual Rescrape.
 
 ---
 
@@ -50,7 +50,7 @@ flowchart TD
 
 ### Component 1: `plugin.video.kanso` — Source Relevance & Title Isolation Recovery
 
-#### [MODIFY] [__init__.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/pages/__init__.py)
+#### [MODIFY] [__init__.py](<workspace-root>/plugin.video.kanso/resources/lib/pages/__init__.py)
 1. **Fix `show_meta` alias collection (`lines 888-899`):** Always append `name`, `ename`, `title_english`, and `title_romaji` from `show_meta` even when `meta_ids` is present (remove the `else:` gate).
 2. **Identify ID-based provider sources (`lines 968-985`):** Add helper `_is_id_based_provider(source)` that checks normalized `provider` against `{'seadex', 'tsukihime', 'torrentio'}` or `provider.startswith('tio (')` (matching `torrentio.py:174`'s `Tio (<upstream>)` label).
 3. **Exempt ID-based providers from the `<= 40` hard drop in `relevance_gate` (`lines 977-981`):**
@@ -72,7 +72,7 @@ flowchart TD
    ```
    - Exact canonical matches (`>= 140`) still sort in Tier 0 and high-confidence (`>= 100`) in Tier 1, so ID-based multi-season packs sort safely underneath exact single-season matches (never displacing Tier 0/1 results, while no longer disappearing when filtered to Dub-only).
 
-#### [MODIFY] [source_utils.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/ui/source_utils.py)
+#### [MODIFY] [source_utils.py](<workspace-root>/plugin.video.kanso/resources/lib/ui/source_utils.py)
 1. **`isolate_show_title()` (`lines 611-653`):**
    - In `4b` (`batch_range_match`), allow an optional `v\d+` directly attached to the end episode number (e.g. `Sword Art Online 01-25v2 (720p Blu-ray eng dub MP4)`).
    - In step `5`, also strip standalone trailing release revision tokens `v[2-9]` immediately before bracketed/parenthesized tags or end of string (e.g. `[Exiled-Destiny] Bodacious Space Pirates v2 [Dual Audio]`).
@@ -87,7 +87,7 @@ flowchart TD
 
 ### Component 2: `plugin.video.kanso` — Domain Sync Fix & Redirect Elimination
 
-#### [MODIFY] [domains.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/ui/domains.py)
+#### [MODIFY] [domains.py](<workspace-root>/plugin.video.kanso/resources/lib/ui/domains.py)
 1. Fix `DOMAIN_MIRRORS` (`line 19`):
    ```python
    DOMAIN_MIRRORS = [
@@ -103,17 +103,17 @@ flowchart TD
    - `bitsearch.to` → `bitsearch.eu`
    - `hianime.at` primary → `hianime.fm` (and prepend `https://hianime.fm/` to `hianime_mirrors` if absent)
 
-#### [MODIFY] [domains.json](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/data/domains.json)
+#### [MODIFY] [domains.json](<workspace-root>/plugin.video.kanso/resources/data/domains.json)
 - Mirror the updated `hianime`, `hianime_mirrors`, and `bitsearch` values and update `_meta.last_updated`.
 
-#### [MODIFY] [bitsearch.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/pages/bitsearch.py)
+#### [MODIFY] [bitsearch.py](<workspace-root>/plugin.video.kanso/resources/lib/pages/bitsearch.py)
 - Update fallback default URL (`lines 13, 48`) from `'https://bitsearch.to'` to `'https://bitsearch.eu'`.
 
 ---
 
 ### Component 3: `plugin.video.kanso` — GogoAnime Mirror Rotation, Cooldown & Diagnostics
 
-#### [MODIFY] [gogoanime.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/pages/gogoanime.py)
+#### [MODIFY] [gogoanime.py](<workspace-root>/plugin.video.kanso/resources/lib/pages/gogoanime.py)
 - Add module-level failure cooldown (`_COOLDOWN_SECS = 900`, matching `animepahe.py`) and `_should_abort_scrape()` helper (checking `control.abort_requested()`, `client.is_connectivity_gate_tripped()`, and `pages.is_scrape_canceled()`).
 - Build ordered mirror list via `domains.get_healthy_mirrors('gogoanime')` (prioritizing `https://anitaku.bz/` when `provider.gogoalt` is enabled).
 - Fail fast per mirror when the first search request yields no response/HTML, call `domains.mark_mirror_failure(mirror)`, and advance to the next mirror.
@@ -123,7 +123,7 @@ flowchart TD
 
 ### Component 4: `service.scraper.kanso` — Sync Companion Scraper Domains
 
-#### [MODIFY] [domains.py](file:///mnt/sharedroot/projects/Kanso-Project/service.scraper.kanso/lib/kanso/modules/domains.py)
+#### [MODIFY] [domains.py](<workspace-root>/service.scraper.kanso/lib/kanso/modules/domains.py)
 Align `DEFAULT_DOMAINS` (`lines 11-37`) with `plugin.video.kanso/resources/data/domains.json`:
 - `'animetosho'`: `'https://animetosho.net/'`
 - `'animetosho_alt'`: `'https://animetosho-net.translate.goog/?_x_tr_sl=es&_x_tr_tl=en&_x_tr_hl=en'`
@@ -141,22 +141,22 @@ Align `DEFAULT_DOMAINS` (`lines 11-37`) with `plugin.video.kanso/resources/data/
 
 ### Component 5: Regression Tests & Documentation Archival
 
-#### [MODIFY] [test_domains.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/tests/unit/test_domains.py)
+#### [MODIFY] [test_domains.py](<workspace-root>/plugin.video.kanso/tests/unit/test_domains.py)
 - Add assertions validating `DOMAIN_MIRRORS` uses `/main/resources/data/domains.json` (no duplicated `plugin.video.kanso/` prefix).
 - Test `_normalize_legacy_domains()` migration for `animetosho.org`, `bitsearch.to`, and `hianime.at`.
 - Verify `domains.json` parity with `DEFAULT_DOMAINS`.
 
-#### [NEW] [test_scraper_source_recovery.py](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/tests/unit/test_scraper_source_recovery.py)
+#### [NEW] [test_scraper_source_recovery.py](<workspace-root>/plugin.video.kanso/tests/unit/test_scraper_source_recovery.py)
 - Test `sortSources()` preserves ID-based sources (`seadex`, `tsukihime`, `Tio (NyaaSi)`) even when their release title scores `<= 40`, while keeping Tier 0 exact matches ranked above them and still hard-dropping text-search derivatives (`nyaa` / `animetosho` `Re:Monster`).
 - Test `sortSources()` collects `show_meta` aliases even when `meta_ids` is populated.
 - Test `isolate_show_title()` / `score_title_candidate()` with real SAO and Bodacious Space Pirates release titles (`(S01+S02+S03+S04+...)`, `S1 & S2`, `01-25v2`, `v2`, `Blu-Ray Rip`, `Eng Dub`) alongside strict negative controls (`Monster S2 - 01`, `Re:Monster`, `Monster Musume`, `Blood Lad - OVA`).
 - Test `gogoanime.Sources` mirror failover, `mark_mirror_failure`, explicit warning log, and cooldown skipping.
 
-#### [MODIFY] [test_scraper_addon.py](file:///mnt/sharedroot/projects/Kanso-Project/service.scraper.kanso/tests/test_scraper_addon.py)
+#### [MODIFY] [test_scraper_addon.py](<workspace-root>/service.scraper.kanso/tests/test_scraper_addon.py)
 - Add test asserting `service.scraper.kanso`'s `DEFAULT_DOMAINS` uses the updated non-retired domains (`animetosho.net`, `bitsearch.eu`, `hianime.fm`, `animepahe.pw`, `wcostream.tv`).
 
 #### Archival
-- Archive the approved plan and post-implementation walkthrough in `/mnt/sharedroot/projects/Kanso-Project/development.kanso/plans/` and update `development.kanso/plans/INDEX.md` (with `--no-gpg-sign` commit & push).
+- Archive the approved plan and post-implementation walkthrough in `<workspace-root>/development.kanso/plans/` and update `development.kanso/plans/INDEX.md` (with `--no-gpg-sign` commit & push).
 
 ---
 
@@ -165,11 +165,11 @@ Align `DEFAULT_DOMAINS` (`lines 11-37`) with `plugin.video.kanso/resources/data/
 ### Automated Tests
 1. **`plugin.video.kanso` unified verification gate (lint, compileall, strict warnings-as-errors, coverage >= 60%, all unit/integration/lint suites):**
    ```bash
-   cd /mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso && python3 scripts/verify_all.py --fail-below 60
+   cd <workspace-root>/plugin.video.kanso && python3 scripts/verify_all.py --fail-below 60
    ```
 2. **`service.scraper.kanso` standalone test suite & static checks:**
    ```bash
-   cd /mnt/sharedroot/projects/Kanso-Project/service.scraper.kanso && python3 -m unittest discover -s tests -v && python3 -m compileall -q lib tests
+   cd <workspace-root>/service.scraper.kanso && python3 -m unittest discover -s tests -v && python3 -m compileall -q lib tests
    ```
 
 ### Manual Verification
@@ -178,4 +178,4 @@ Align `DEFAULT_DOMAINS` (`lines 11-37`) with `plugin.video.kanso/resources/data/
    - `sortSources` retains multi-season/batch Dub torrents from SeaDex/TsukiHime/Torrentio instead of dropping them at `relevance_gate`.
    - `HiAnime` connects directly to `https://hianime.fm/` without 301 hops.
    - `GogoAnime` logs mirror failure & enters cooldown cleanly if unreachable.
-3. Optionally raise `general.timeout` from `15` to `20–25s` on `10.13.0.16` and confirm `nyaa`, `animetosho`, `nekobt`, and `hianime` complete on initial play.
+3. Optionally raise `general.timeout` from `15` to `20–25s` on `<device-ip>` and confirm `nyaa`, `animetosho`, `nekobt`, and `hianime` complete on initial play.

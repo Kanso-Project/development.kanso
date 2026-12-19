@@ -1,38 +1,81 @@
-# Kanso-Project: Modular Kodi 20 / 21 / 22 Anime & Streaming Ecosystem
+# Kanso-Project Development & Governance (`development.kanso`)
 
-**Kanso-Project** (`https://github.com/Kanso-Project`) is a modular suite of Kodi add-ons, metadata scrapers, subtitle services, local solver daemons, studio artwork packs, and automated mapping databases engineered for **Kodi 20 (Nexus)**, **Kodi 21 (Omega)**, and **Kodi 22 (Piers)**.
+**Kanso-Project** (`https://github.com/Kanso-Project`) is a modular, open-source suite of Kodi 21 (**Omega**) and Kodi 22 (**Piers**) anime streaming add-ons, library metadata scrapers, subtitle services, dynamic widget engines, studio artwork packs, and automated SQLite mapping pipelines.
 
-Named after the Zen principle of *Kanso* (簡素 — simplicity and elimination of clutter), every component is rebuilt from our battle-tested `Otaku-RPDev` codebase into **standalone, single-responsibility GitHub repositories** starting cleanly at **`v1.0.0`**, hosted 100% on GitHub (`github.com/Kanso-Project` + `https://kanso-project.github.io/`) with zero custom domains or external proxies.
+Named after the Zen principle of *Kanso* (簡素 — simplicity and elimination of clutter), every component lives in a single-responsibility GitHub repository and publishes 100% natively through GitHub Actions to GitHub Releases and the SHA-256-verified multi-channel repository at **`https://kanso-project.github.io/`**.
 
----
-
-## Ecosystem Repository Catalog (`v1.0.0`)
-
-All Kodi add-on releases are published automatically via tag-based GitHub Actions workflows to GitHub Releases and the official GitHub Pages Kodi repository at **`https://kanso-project.github.io/`** (`Kanso-Project/kanso-project.github.io`).
-
-| Tier | Add-on / Repo ID | Extension Point | Description | Initial Version |
-|---|---|---|---|---|
-| **Infra** | [`kanso-project.github.io`](https://github.com/Kanso-Project/kanso-project.github.io) | GitHub Pages Repo | Official Kodi add-on repository index (`addons.xml`, `addons.xml.md5`, `index.html`, ZIP archives). | — |
-| **Infra** | [`repository.kanso`](https://github.com/Kanso-Project/repository.kanso) | `xbmc.addon.repository` | Official Kanso Project Kodi repository installer pointing to `https://kanso-project.github.io/`. | `1.0.0` |
-| **Data** | [`database.anime.kanso`](https://github.com/Kanso-Project/database.anime.kanso) | Data Pipeline | Automated multi-source SQLite anime correlation & metadata DB (`anime_mappings.db`, `anime_metadata.db`) published via GitHub Releases. | `v1.0.0` / `latest` |
-| **Tier 1** | [`resource.images.studios.kanso.coloured`](https://github.com/Kanso-Project/resource.images.studios.kanso.coloured) | `kodi.resource.images` (`studios`) | Coloured anime production studio logo pack. | `1.0.0` |
-| **Tier 1** | [`resource.images.studios.kanso.white`](https://github.com/Kanso-Project/resource.images.studios.kanso.white) | `kodi.resource.images` (`studios`) | Monochrome white anime production studio logo pack. | `1.0.0` |
-| **Tier 1** | [`service.kanso.flaresolverr`](https://github.com/Kanso-Project/service.kanso.flaresolverr) | `xbmc.service` | Local headless FlareSolverr service for solving Cloudflare/DDoS-Guard challenges inside Kodi. | `1.0.0` |
-| **Tier 1** | [`service.kanso.megacloud`](https://github.com/Kanso-Project/service.kanso.megacloud) | `xbmc.service`, `xbmc.python.script`, `xbmc.python.module` | Local Megacloud/Vidcloud HTTP solver daemon (`:4000`) for native stream decryption. | `1.0.0` |
-| **Tier 1** | [`metadata.anime.kanso`](https://github.com/Kanso-Project/metadata.anime.kanso) | `xbmc.metadata.scraper.tvshows`, `xbmc.metadata.scraper.movies`, `kodi.context.item` | Kodi library anime metadata scraper & S01E01 filename standardizer. | `1.0.0` |
-| **Tier 1** | [`service.kanso`](https://github.com/Kanso-Project/service.kanso) | `xbmc.service`, `xbmc.python.module` (`kanso_service`) | Background daemon (OAuth refresh, daily DB sync, passive WAL checkpoints) + zero-plugin shared runtime leaves. | `1.0.0` |
-| **Tier 1** | [`context.kanso`](https://github.com/Kanso-Project/context.kanso) | `kodi.context.item` | Standalone widget-aware context menu extension supporting Kodi home widgets and read-only SQLite URI lookups. | `1.0.0` |
-| **Tier 1** | [`service.subtitles.kanso`](https://github.com/Kanso-Project/service.subtitles.kanso) | `xbmc.subtitle.module` | Native Kodi VideoOSD subtitle service bridging 8 subtitle providers. | `1.0.0` |
-| **Tier 2** | [`plugin.video.kanso`](https://github.com/Kanso-Project/plugin.video.kanso) | `xbmc.python.pluginsource` (`video`) | Flagship anime streaming, Zero-Wait SmartPlay, multi-debrid failover, and multi-tracker watchlist add-on. | `1.0.0` |
+This public `development.kanso` repository is the central home for cross-repository engineering standards ([AGENTS.md](AGENTS.md)), the workspace router ([WORKSPACE_AGENTS.md](WORKSPACE_AGENTS.md)), shared architecture and release docs ([docs/README.md](docs/README.md)), bootstrap and verification scripts ([scripts/SCRIPTS.md](scripts/SCRIPTS.md)), archived design plans ([plans/INDEX.md](plans/INDEX.md)), master artwork ([images/](images/)), and shared AI agent skills ([.agents/skills/](.agents/skills/)).
 
 ---
 
-## Documentation Architecture
+## Contributor Quickstart
 
-Documentation is split cleanly into two tiers:
+### Full Multi-Repo Workspace (3 Commands)
 
-- **Workspace-Wide Standards & Ecosystem Docs (`Kanso-Project/docs/`):** See [docs/README.md](docs/README.md) and [AGENTS.md](AGENTS.md) for cross-repo architecture, Kodi naming & SWIG standards, IPC contracts, testing/CI rules, and release orchestration.
-- **Per-Repository Technical Docs (`Kanso-Project/<repo>/docs/`):** Each repository owns its own `AGENTS.md` and `docs/` directory covering module internals, schemas, routes, scrapers, and repository-specific tests.
+```bash
+mkdir Kanso-Project && cd Kanso-Project
+git clone https://github.com/Kanso-Project/development.kanso.git
+python3 development.kanso/scripts/setup_workspace.py --clone-all
+```
+
+Tips:
+- Use `--protocol ssh` if you push via SSH keys, and `--shallow` (`--depth 1`) for a fast lightweight checkout.
+- `setup_workspace.py` idempotently links `<workspace-root>/AGENTS.md -> development.kanso/WORKSPACE_AGENTS.md` (with automatic copy fallback on Windows) and skips `kanso-project.github.io` unless `--include-pages` is passed.
+- Machine-specific notes (local test device IPs, Git signing preferences) belong in gitignored `AGENTS.local.md` (never commit machine-local edits to tracked `AGENTS.md` files).
+
+### Single-Repository Clone
+
+You can also clone and test any individual repository standalone (for example `plugin.video.kanso`, `service.kanso`, or `database.anime.kanso`) and follow its own `AGENTS.md` and `README.md`.
+
+### Gemini CLI Interoperability
+
+Gemini CLI users can auto-load every repository's existing `AGENTS.md` (no duplicate `GEMINI.md` files required) by adding the following to `.gemini/settings.json` or `~/.gemini/settings.json`:
+
+```json
+{"context": {"fileName": ["AGENTS.md", "GEMINI.md"]}}
+```
+
+---
+
+## Ecosystem Repository Catalog (16 Repositories)
+
+| Tier | Repository | Channel(s) | Role / Extension Points |
+| :--- | :--- | :---: | :--- |
+| **Governance** | [`development.kanso`](https://github.com/Kanso-Project/development.kanso) | — | Public workspace governance, cross-repo docs, scripts, source artwork, plans, shared skills |
+| **Org CI** | [`.github`](https://github.com/Kanso-Project/.github) | — | Organization profile, reusable Kodi CI/release workflows, community health templates |
+| **Infra** | [`repository.kanso`](https://github.com/Kanso-Project/repository.kanso) | `repo` | Multi-channel Kodi repository aggregator (`v2.0.0`, SHA-256 verified) |
+| **CDN** | [`kanso-project.github.io`](https://github.com/Kanso-Project/kanso-project.github.io) | — | Auto-deployed GitHub Pages CDN (`repo/`, `omega/`, `piers/`) — read-only locally |
+| **Data** | [`database.anime.kanso`](https://github.com/Kanso-Project/database.anime.kanso) | Releases | Automated 14-source SQLite anime ID mapping & slim `v2.9` metadata DB pipeline |
+| **Resource** | [`resource.images.studios.kanso.coloured`](https://github.com/Kanso-Project/resource.images.studios.kanso.coloured) | `repo` | Coloured anime production studio logo pack (`kodi.resource.images`) |
+| **Resource** | [`resource.images.studios.kanso.white`](https://github.com/Kanso-Project/resource.images.studios.kanso.white) | `repo` | Monochrome white anime production studio logo pack (`kodi.resource.images`) |
+| **Tier 1** | [`plugin.autowidget.kanso`](https://github.com/Kanso-Project/plugin.autowidget.kanso) | `omega` · `piers` | Dynamic Kodi 21/22 widget rotator, merger & shortcut manager (LGPL-3.0-or-later) |
+| **Tier 1** | [`service.kanso`](https://github.com/Kanso-Project/service.kanso) | `omega` · `piers` | Background sync/OAuth daemon + shared `kanso_service` zero-plugin runtime leaves |
+| **Tier 1** | [`service.scraper.kanso`](https://github.com/Kanso-Project/service.scraper.kanso) | `omega` · `piers` | Standalone 6-Torrent + 5-Embed anime scraper module, CLI & optional `:5124` HTTP API |
+| **Tier 1** | [`context.kanso`](https://github.com/Kanso-Project/context.kanso) | `omega` · `piers` | Widget-aware global Kodi context menu with RO SQLite URI lookups |
+| **Tier 1** | [`service.subtitles.kanso`](https://github.com/Kanso-Project/service.subtitles.kanso) | `omega` · `piers` | Native Kodi VideoOSD subtitle bridge across 8 anime subtitle providers |
+| **Tier 1** | [`metadata.anime.kanso`](https://github.com/Kanso-Project/metadata.anime.kanso) | `omega` · `piers` | Kodi TV/Movie anime library metadata scraper backed by `database.anime.kanso` |
+| **Tier 1** | [`service.kanso.megacloud`](https://github.com/Kanso-Project/service.kanso.megacloud) | `omega` · `piers` | Dual-mode MegaCloud/Rabbitstream decryptor (`kanso_megacloud` + optional `:4000` daemon) |
+| **Tier 1** | [`service.kanso.flaresolverr`](https://github.com/Kanso-Project/service.kanso.flaresolverr) | `omega` | Experimental Linux-only headless FlareSolverr PoC (not recommended for Android TV) |
+| **Tier 2** | [`plugin.video.kanso`](https://github.com/Kanso-Project/plugin.video.kanso) | `omega` · `piers` | Flagship anime streaming, Discover Hub, Zero-Wait SmartPlay & multi-tracker watchlist add-on |
+
+---
+
+## Verification & Workspace Tooling
+
+Run from `<workspace-root>/`:
+
+```bash
+# Full bottom-up portability, anti-drift, lint, and test gate
+python3 development.kanso/scripts/verify_kanso_ecosystem.py
+
+# Fast workspace status, channel pin parity, and optional CDN / hygiene report
+python3 development.kanso/scripts/kanso_status.py --hygiene
+
+# Test development.kanso tooling offline
+python3 -m pytest development.kanso/tests -v
+```
+
+See [scripts/SCRIPTS.md](scripts/SCRIPTS.md) for the complete automation registry.
 
 ---
 
@@ -40,15 +83,11 @@ Documentation is split cleanly into two tiers:
 
 1. Open **Kodi** → **Settings** (gear icon) → **File Manager** → **Add source**.
 2. Enter **`https://kanso-project.github.io/`** and name it **`kanso`**.
-3. Go to **Settings** → **Add-ons** → **Install from zip file** → **`kanso`** → **`repository.kanso-1.0.0.zip`**.
+3. Go to **Settings** → **Add-ons** → **Install from zip file** → **`kanso`** → **`repository.kanso-2.0.0.zip`**.
 4. Select **Install from repository** → **Kanso Project Repository** → **Video add-ons** → **Kanso**.
 
 ---
 
-## Local Ecosystem Verification
+## License
 
-Run the bottom-up multi-repository verification gate from `/mnt/sharedroot/projects/Kanso-Project`:
-
-```bash
-python3 /mnt/sharedroot/projects/Kanso-Project/scripts/verify_kanso_ecosystem.py
-```
+Unless noted otherwise in an individual repository's `LICENSE`/`LICENSE.txt`, Kanso-Project repositories are licensed under **GPL-3.0-or-later** (see [LICENSE](LICENSE)).

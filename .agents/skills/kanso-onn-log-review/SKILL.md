@@ -1,25 +1,26 @@
 ---
 name: kanso-onn-log-review
 description: >-
-  Strictly read-only telemetry audit workflow for ONN 4K Pro (10.13.0.16) via
-  scripts/audit_onn_logs.py, canonical concern taxonomy (C-06, C-11, C-14,
-  C-34..C-38), quad-addon version tracking (incl. service.kanso),
-  two-stage concern graduation (FIXED_VERIFIED_LOCAL_E2E -> PRODUCTION_CONFIRMED),
-  and local headless Kodi 21/22 verification across all 522 settings.
+  Strictly read-only telemetry audit workflow for live Kodi test devices via
+  development.kanso/scripts/audit_onn_logs.py (--host / KANSO_LOG_HOST), canonical
+  concern taxonomy (C-06, C-11, C-14, C-34..C-38), quad-addon version tracking
+  (incl. service.kanso), two-stage concern graduation
+  (FIXED_VERIFIED_LOCAL_E2E -> PRODUCTION_CONFIRMED), and local headless
+  Kodi 21/22 verification across all 522 settings.
 ---
 
 # plugin.video.kanso Read-Only ONN Log Review & Local Kodi 21/22 Verification
 
 > [!CAUTION]
-> **ONN `10.13.0.16` IS STRICTLY READ-ONLY PRODUCTION TELEMETRY.**
-> **NEVER** push files via ADB, sideload builds, edit configs/databases in place, trigger `UpdateAddonRepos`, or restart `10.13.0.16`. It receives updates exclusively through the standard Kodi CDN repository (`https://kanso-project.github.io/`). Execute all runtime/install tests in the local headless Flatpak Kodi 21/22 harness.
+> **LIVE KODI TEST DEVICES ARE STRICTLY READ-ONLY PRODUCTION TELEMETRY.**
+> **NEVER** push files via ADB, sideload builds, edit configs/databases in place, trigger `UpdateAddonRepos`, or restart any live Kodi test device. Live devices receive updates exclusively through the standard Kodi CDN repository (`https://kanso-project.github.io/`). Execute all runtime/install tests in the local headless Flatpak Kodi 21/22 harness.
 
 ## 1. Primary Read-Only Log Audit (`development.kanso/scripts/audit_onn_logs.py`)
-Run from `/mnt/sharedroot/projects/Kanso-Project/development.kanso`:
+Run from `<workspace-root>/development.kanso` (with `KANSO_LOG_HOST=<device-ip>` or `--host <device-ip>`):
 ```bash
-python3 scripts/audit_onn_logs.py --concerns docs/CONCERNS.md --json <scratch>/onn_audit.json
+python3 scripts/audit_onn_logs.py --host "$KANSO_LOG_HOST" --concerns docs/CONCERNS.md --json <scratch>/onn_audit.json
 ```
-- Reads primary timestamp cursor `Last line reviewed` (durable across Kodi shutdowns/log rotation) plus same-session fast-path `Next review offset` & `Log session started` from `docs/CONCERNS.md`, issuing **only** an HTTP `GET http://10.13.0.16:8081/tail?offset=<N>` (timeout 10s; zero SSH/ADB subprocesses).
+- Reads primary timestamp cursor `Last line reviewed` (durable across Kodi shutdowns/log rotation) plus same-session fast-path `Next review offset` & `Log session started` from `docs/CONCERNS.md`, issuing **only** an HTTP `GET http://<device-ip>:8081/tail?offset=<N>` (timeout 10s; zero SSH/ADB subprocesses).
 - For offline testing against captured fixtures:
   ```bash
   python3 scripts/audit_onn_logs.py --input tests/fixtures/onn_kodi_log_sample.txt --offset 0 --json -
@@ -46,6 +47,6 @@ python3 scripts/test_kodi_installs.py --versions 21 22 --mode hermetic
 Audit the local E2E output for all **4 add-ons** enabled (`plugin.video.kanso`, `service.kanso`, `context.kanso`, `service.subtitles.kanso`), `10/10` menus (`tools_menu` = 12 items), `10/10` modals (incl. `diagnostics_hub.xml`), all **`522` settings across 3 `settings.xml` files** (`431` plugin + `62` service + `29` subtitle), `Mock/Chapters` playback, clean shutdown `< 20s`, and `clean_audit=True` (`0` tracebacks / `Invalid setting type` / SWIG leaks).
 
 ## 4. Two-Stage Concern Graduation & Release
-1. **`FIXED_VERIFIED_LOCAL_E2E`**: Earned after regression tests + `python3 scripts/verify_all.py --fail-below 65` + `scripts/e2e_v630_suite.py` + `scripts/test_kodi_installs.py --versions 21 22 --mode hermetic` pass locally.
-2. **`PRODUCTION_CONFIRMED`**: Earned **only** after release via `scripts/release_addon.py` and passive read-only `scripts/audit_onn_logs.py` observation once `10.13.0.16` updates through Kodi's standard repository cycle.
+1. **`FIXED_VERIFIED_LOCAL_E2E`**: Earned after regression tests + `python3 scripts/verify_all.py --fail-below 95` + `scripts/e2e_v630_suite.py` + `scripts/test_kodi_installs.py --versions 21 22 --mode hermetic` pass locally.
+2. **`PRODUCTION_CONFIRMED`**: Earned **only** after release via `development.kanso/scripts/kanso_release.py` and passive read-only `development.kanso/scripts/audit_onn_logs.py` observation once the live test device updates through Kodi's standard repository cycle.
 3. Reference: [docs/CONCERNS.md](../../../docs/CONCERNS.md) and [docs/teamwork/TESTING_PROCESS.md](../../../docs/teamwork/TESTING_PROCESS.md).

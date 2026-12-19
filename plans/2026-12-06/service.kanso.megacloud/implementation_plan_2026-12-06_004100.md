@@ -2,7 +2,7 @@
 
 ## Goal Description
 
-Unify the two diverged MegaCloud/Rabbitstream decryption implementations currently split across [`service.kanso.megacloud`](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso.megacloud) and [`plugin.video.kanso/resources/lib/ui/megacloud_extractor.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/ui/megacloud_extractor.py) into a single, hardened, dual-mode **`service.kanso.megacloud` (`v1.1.0`)** add-on that:
+Unify the two diverged MegaCloud/Rabbitstream decryption implementations currently split across [`service.kanso.megacloud`](<workspace-root>/service.kanso.megacloud) and [`plugin.video.kanso/resources/lib/ui/megacloud_extractor.py`](<workspace-root>/plugin.video.kanso/resources/lib/ui/megacloud_extractor.py) into a single, hardened, dual-mode **`service.kanso.megacloud` (`v1.1.0`)** add-on that:
 
 1. **Exports a clean, zero-dependency Python library (`kanso_megacloud`) via `xbmc.python.module`** so `plugin.video.kanso` (and any third-party Kodi add-on) can import and run decryption directly in-process with zero HTTP overhead and an injectable HTTP transport hook.
 2. **Stays 100% backwards compatible as a standalone HTTP webservice** — both as a Kodi `xbmc.service` on port `4000` (for `Goldenfreddy0703/Otaku` and custom `ms_url` setups) **and** runnable standalone outside Kodi (`python3 -m kanso_megacloud`) on Linux/Docker/NAS without `xbmc` installed.
@@ -15,7 +15,7 @@ Unify the two diverged MegaCloud/Rabbitstream decryption implementations current
 | Dimension | `service.kanso.megacloud` (Current `v1.0.0`) | `plugin.video.kanso/resources/lib/ui/megacloud_extractor.py` | Unified Rewrite Target (`kanso_megacloud` `v1.1.0`) |
 | :--- | :--- | :--- | :--- |
 | **Cipher `keygen2` V8/Node JS Parity** | **Bug:** Only uses exact Python int `hash_val % 0x7FFFFFFFFFFFFFFF` (breaks whenever JS `Number(BigInt)` IEEE 754 float64 precision diverges from 64-bit int). | **Correct:** Tries `use_float_hash=True` (`int(float(hash_val % 0x7FFFFFFFFFFFFFFF))`) first, then `use_float_hash=False` fallback. | Dual `use_float=(True, False)` in `kanso_megacloud.decryptor.MegacloudDecryptor`, keeping `tools/transform.py` regex markers intact. |
-| **Key Caching & Rotation** | **Slow / fragile:** Fetches remote `keys.json` over HTTP on *every* encrypted request; no memory cache, no disk cache, no bundled fallback, no retry on decrypt failure. | **3-tier cache:** 12h memory cache → disk cache → bundled `keys.json` → remote mirror auto-refresh on decrypt failure. **Bug:** `KEY_URLS[0]` still points to stale `RPDevs-Builds/service.kanso.megacloud/master/keys/keys.json`! | Unified `KeyManager` in `kanso_megacloud.keys`: 12h memory cache → writable disk cache → bundled `service.kanso.megacloud/keys/keys.json` → remote mirrors (`Kanso-Project/service.kanso.megacloud/main/keys/keys.json` + optional user `keys_url`) with automatic retry-on-decrypt-failure. |
+| **Key Caching & Rotation** | **Slow / fragile:** Fetches remote `keys.json` over HTTP on *every* encrypted request; no memory cache, no disk cache, no bundled fallback, no retry on decrypt failure. | **3-tier cache:** 12h memory cache → disk cache → bundled `keys.json` → remote mirror auto-refresh on decrypt failure. **Bug:** `KEY_URLS[0]` still points to stale `<legacy-upstream>/service.kanso.megacloud/master/keys/keys.json`! | Unified `KeyManager` in `kanso_megacloud.keys`: 12h memory cache → writable disk cache → bundled `service.kanso.megacloud/keys/keys.json` → remote mirrors (`Kanso-Project/service.kanso.megacloud/main/keys/keys.json` + optional user `keys_url`) with automatic retry-on-decrypt-failure. |
 | **HTTP Transport, TLS & FlareSolverr** | Raw `urllib.request.urlopen()` (no `SSLContext(PROTOCOL_TLS_CLIENT)`, no `float(timeout)`, no defensive JSON parsing). Has `fetch_via_flaresolverr()` but no explicit `returnOnlyCookies: False`. | Uses `plugin.video.kanso`'s `client.get` (inherits `kanso_service` TLS, `ConnectivityGate`, `AdaptiveCircuitBreaker`, and FlareSolverr) + `control.loads_json`. | Pure stdlib hardened transport (`ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)`, `float(timeout)`, defensive JSON parsing, FlareSolverr `returnOnlyCookies: False`) **plus** injectable `http_get_fn` callback so `plugin.video.kanso` plugs in `client.get` directly while standalone/3rd-party callers work with zero external deps. |
 | **HTTP Webservice Routes (`Otaku` Compat)** | Supports `GET /get?url=...` and `GET /<xrax>` (matches `Goldenfreddy0703/Otaku` & `mega-embed-2`). **Gaps:** Ignores optional `&referer=`, misses `/api/mega?url=...` documented in `README.md`, misses `/health`, and `ThreadedHTTPServer` lacks `daemon_threads = True`! | Calls `{ms_url}/get?url={quote(embed_url)}` when `ms_enable=true`. | Preserve `GET /get?url=...[&referer=...]`, `GET /<xrax>`, add `GET /api/mega?url=...` alias (matching `README.md`), and add `GET /health` JSON status endpoint. |
 | **Namespace Isolation (`xbmc.python.module`)** | Exposes top-level `megacloud.py` and `httpserver.py` directly on `sys.path` (`library="resources/lib/"`) — high risk of `import httpserver` collisions with other Kodi add-ons. | ~354 lines duplicated inside `plugin.video.kanso/resources/lib/ui/megacloud_extractor.py` + duplicate `resources/data/keys.json`. | Namespaced package **`resources/lib/kanso_megacloud/`** (matching `service.kanso`'s `kanso_service/` pattern) + thin compatibility shims in `resources/lib/{megacloud,httpserver}.py` + thin ~80-line Kanso adapter in `plugin.video.kanso/resources/lib/ui/megacloud_extractor.py`. |
@@ -66,7 +66,7 @@ All three architectural choices have been confirmed:
 
 ### Component 1: `service.kanso.megacloud` — Unified Dual-Mode Package & Kodi 22 (Piers) Hardening
 
-#### [NEW] [`resources/lib/kanso_megacloud/`](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso.megacloud/resources/lib/kanso_megacloud)
+#### [NEW] [`resources/lib/kanso_megacloud/`](<workspace-root>/service.kanso.megacloud/resources/lib/kanso_megacloud)
 Create a zero-plugin, zero-3rd-party, pure-stdlib package (AST-enforced just like `kanso_service`):
 - **`__init__.py`**: Public API exports (`__version__`, `MegacloudDecryptor`, `KeyManager`, `DEFAULT_KEYS`, `DEFAULT_KEY_URLS`, `get_decryption_keys`, `extract_megacloud_sources`, `fetch_via_flaresolverr`, `ThreadedHTTPServer`, `HTTPRequestHandler`, `create_server`).
 - **`decryptor.py`**: Unified `MegacloudDecryptor` porting `plugin.video.kanso`'s dual `use_float=(True, False)` IEEE 754 float64 + integer `keygen2`, `columnar_cipher2`, `seed_shuffle2`, and 3-layer `decrypt` with strict validation and `tools/transform.py`-compatible named constants (`keygen_hash_mult_val = 31`, `keygen_xor_val = 247`, `keygen_shift_val = 5`, LCG `1103515245` / `12345`).
@@ -110,30 +110,30 @@ Create a zero-plugin, zero-3rd-party, pure-stdlib package (AST-enforced just lik
   - `GET /favicon.ico` — `404`
 - **`__main__.py`**: Standalone bare-Python CLI runner (`python3 -m kanso_megacloud --host 127.0.0.1 --port 4000 [--fs-enable --fs-url ...] [--keys-url ...] [--cache-dir ...]`) with clean `SIGINT`/`SIGTERM` shutdown and zero `xbmc` imports.
 
-#### [MODIFY] [`resources/lib/megacloud.py`](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso.megacloud/resources/lib/megacloud.py) & [`resources/lib/httpserver.py`](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso.megacloud/resources/lib/httpserver.py)
+#### [MODIFY] [`resources/lib/megacloud.py`](<workspace-root>/service.kanso.megacloud/resources/lib/megacloud.py) & [`resources/lib/httpserver.py`](<workspace-root>/service.kanso.megacloud/resources/lib/httpserver.py)
 Convert both into thin backwards-compatibility re-export shims pointing to `kanso_megacloud` so any external script importing `megacloud` or `resources.lib.megacloud` continues to work identically.
 
-#### [MODIFY] [`service.py`](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso.megacloud/service.py)
+#### [MODIFY] [`service.py`](<workspace-root>/service.kanso.megacloud/service.py)
 Harden for Kodi 21 (Omega) & Kodi 22 (Piers):
 - Remove module-level `ADDON = xbmcaddon.Addon(...)` singleton; instantiate fresh `xbmcaddon.Addon('service.kanso.megacloud')` in `get_settings()` using defensive typed getters (`getSettingInt`, `getSettingBool`, `getSettingString`) with `try/except (RuntimeError, TypeError, ValueError)` fallbacks.
 - Pass `cache_dir = xbmcvfs.translatePath(addon.getAddonInfo('profile'))` (creating directory if absent) to the HTTP server so standalone mode benefits from disk key caching.
 - Set `HTTPServerRunner.daemon = True`, guard `serve_forever()` startup with a `threading.Event` (`_ready`) to eliminate `stop()` races, catch port-bind `OSError` cleanly without crashing the monitor, and bound shutdown `join(timeout=3.0)`.
 - Check `monitor.waitForAbort(2)` before starting and `while not monitor.waitForAbort(5):` (or `monitor.waitForAbort()`), calling `monitor.stop_server()` cleanly on exit.
 
-#### [MODIFY] [`resources/settings.xml`](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso.megacloud/resources/settings.xml) & [`strings.po`](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso.megacloud/resources/language/resource.language.en_gb/strings.po)
+#### [MODIFY] [`resources/settings.xml`](<workspace-root>/service.kanso.megacloud/resources/settings.xml) & [`strings.po`](<workspace-root>/service.kanso.megacloud/resources/language/resource.language.en_gb/strings.po)
 - Fix invalid Kodi 22 `<dependency setting="fs_enable" expression="true"/>` syntax to strict `<dependency type="visible"><condition operator="is" setting="fs_enable">true</condition></dependency>`.
 - Default `autostart` to `false` (in-process only by default; toggling `autostart` on in settings hot-starts the HTTP server immediately via `onSettingsChanged()`).
 - Make `port` and new `bind_host` (`127.0.0.1` Localhost / `0.0.0.0` LAN) conditionally visible under `autostart = true`, add `<popup>false</popup>` on sliders, `<heading>` on string edits, and complete `help="..."` tooltip strings (`#30000`–`#30025`).
 - Update `strings.po` header provider/translator from `Antigravity` to `Kanso Project`.
 
-#### [MODIFY] [`addon.xml`](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso.megacloud/addon.xml), [`README.md`](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso.megacloud/README.md), [`AGENTS.md`](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso.megacloud/AGENTS.md), [`tools/`](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso.megacloud/tools), & [`.github/workflows/`](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso.megacloud/.github/workflows)
+#### [MODIFY] [`addon.xml`](<workspace-root>/service.kanso.megacloud/addon.xml), [`README.md`](<workspace-root>/service.kanso.megacloud/README.md), [`AGENTS.md`](<workspace-root>/service.kanso.megacloud/AGENTS.md), [`tools/`](<workspace-root>/service.kanso.megacloud/tools), & [`.github/workflows/`](<workspace-root>/service.kanso.megacloud/.github/workflows)
 - `addon.xml`: Bump `main` version to `1.1.0`, add `<reuselanguageinvoker>false</reuselanguageinvoker>`, align license to `GPL-3.0-or-later`, update summary/description to document dual Python-module + HTTP webservice capability.
 - `.github/workflows/release.yml`: Change `channel: omega` → omit (uses `channel: auto` so `v1.1.0.omega.1` dispatches to `omega` and `v1.1.0.piers.1` dispatches to `piers`).
 - `.github/workflows/ci.yml`: Trigger on `main`, `omega`, `piers` pushes and PRs.
 - `.github/workflows/auto-build.yml` + `tools/transform.py` + `tools/fetch_keys.py`: Migrate to `ubuntu-latest`, Python `3.12`, `actions/*@v6`; update `transform.py` to target `resources/lib/kanso_megacloud/decryptor.py`; clean `Kanso Project-Builds` typo in `fetch_keys.py`; remove broken `::set-output` / legacy `build_addon.py` release collision.
 - `README.md` & `AGENTS.md`: Document all 3 usage modes (in-process `import kanso_megacloud`, Kodi HTTP service for `Goldenfreddy0703/Otaku`, standalone CLI `python3 -m kanso_megacloud`) and fix `../development.kanso/AGENTS.md` pointer.
 
-#### [NEW] [`tests/test_megacloud_service.py`](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso.megacloud/tests/test_megacloud_service.py) & [MODIFY] [`tests/test_addon_integrity.py`](file:///mnt/sharedroot/projects/Kanso-Project/service.kanso.megacloud/tests/test_addon_integrity.py)
+#### [NEW] [`tests/test_megacloud_service.py`](<workspace-root>/service.kanso.megacloud/tests/test_megacloud_service.py) & [MODIFY] [`tests/test_addon_integrity.py`](<workspace-root>/service.kanso.megacloud/tests/test_addon_integrity.py)
 Comprehensive hermetic test suite inside `service.kanso.megacloud`:
 - `MegacloudDecryptor` round-trip encryption/decryption (both `use_float_hash=True` and `False`), `keygen2`, `columnar_cipher2`, `seed_shuffle2`.
 - `KeyManager` 3-tier resolution (memory cache hit, disk cache read/write, bundled `keys/keys.json` fallback, remote `force_refresh`, auto-refresh on decrypt failure).
@@ -146,21 +146,21 @@ Comprehensive hermetic test suite inside `service.kanso.megacloud`:
 
 ### Component 2: `plugin.video.kanso` — Thin Adapter Delegation & CI/Harness Wiring
 
-#### [MODIFY] [`addon.xml`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/addon.xml)
+#### [MODIFY] [`addon.xml`](<workspace-root>/plugin.video.kanso/addon.xml)
 Add `<import addon="service.kanso.megacloud" version="1.1.0"/>` (and `.omega.1` / `.piers.1` on the respective release branches) inside `<requires>`.
 
-#### [MODIFY] [`resources/lib/ui/megacloud_extractor.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/ui/megacloud_extractor.py)
-Refactor from 354 lines of duplicated decryption code into a clean ~85-line Kanso plugin adapter (identical pattern to [`ui/client.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/lib/ui/client.py) delegating to `kanso_service.http_client`):
+#### [MODIFY] [`resources/lib/ui/megacloud_extractor.py`](<workspace-root>/plugin.video.kanso/resources/lib/ui/megacloud_extractor.py)
+Refactor from 354 lines of duplicated decryption code into a clean ~85-line Kanso plugin adapter (identical pattern to [`ui/client.py`](<workspace-root>/plugin.video.kanso/resources/lib/ui/client.py) delegating to `kanso_service.http_client`):
 - Re-exports `MegacloudDecryptor`, `DEFAULT_KEYS`, and `KEY_URLS` (now pointing to `Kanso-Project/service.kanso.megacloud/main/keys/keys.json`!) from `kanso_megacloud`.
 - Wraps `_get_decryption_keys(force_refresh=False)` using `kanso_megacloud.get_decryption_keys(...)` with `cache_dir=control.dataPath`, `http_get_fn=_kanso_http_get`, and `log_fn=control.log`.
 - Wraps `extract_megacloud_sources(embed_url, referer="https://hianime.to/")`:
   1. Preserves external solver override (`control.getBool('ms_enable')` + `ms_url` → `client.get("{ms_url}/get?url=...")`), falling back to in-process `kanso_megacloud` if external HTTP fails.
   2. Delegates to `kanso_megacloud.extract_megacloud_sources(...)` with `http_get_fn=_kanso_http_get` (which calls `client.get` — keeping every existing `patch("resources.lib.ui.megacloud_extractor.client.get")` unit test 100% compatible!), `cache_dir=control.dataPath`, and `log_fn=control.log`.
 
-#### [DELETE] [`resources/data/keys.json`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/resources/data/keys.json)
-Remove stale duplicate key file (which still referenced `RPDevs-Builds/service.kanso.megacloud`); `service.kanso.megacloud/keys/keys.json` becomes the single canonical bundled key file.
+#### [DELETE] [`resources/data/keys.json`](<workspace-root>/plugin.video.kanso/resources/data/keys.json)
+Remove stale duplicate key file (which still referenced `<legacy-upstream>/service.kanso.megacloud`); `service.kanso.megacloud/keys/keys.json` becomes the single canonical bundled key file.
 
-#### [MODIFY] [`Instructions.txt`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/Instructions.txt), [`tests/conftest.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/tests/conftest.py), [`tests/lint/test_ast_integrity.py`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/tests/lint/test_ast_integrity.py), & [`.github/workflows/{ci,release}.yml`](file:///mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/.github/workflows)
+#### [MODIFY] [`Instructions.txt`](<workspace-root>/plugin.video.kanso/Instructions.txt), [`tests/conftest.py`](<workspace-root>/plugin.video.kanso/tests/conftest.py), [`tests/lint/test_ast_integrity.py`](<workspace-root>/plugin.video.kanso/tests/lint/test_ast_integrity.py), & [`.github/workflows/{ci,release}.yml`](<workspace-root>/plugin.video.kanso/.github/workflows)
 - `tests/conftest.py`: Add `MEGACLOUD_LIB_ROOT = os.path.join(os.path.dirname(REPO_ROOT), 'service.kanso.megacloud', 'resources', 'lib')` to `sys.path` (matching `SERVICE_LIB_ROOT`).
 - `tests/lint/test_ast_integrity.py`: Add `test_kanso_megacloud_leaf_modules_zero_plugin_imports` verifying every module in `service.kanso.megacloud/resources/lib/kanso_megacloud/` has **zero** imports from `plugin.video.kanso`/`resources.*` and **zero** 3rd-party `script.module.*` imports.
 - `.github/workflows/ci.yml` & `release.yml`: Clone `Kanso-Project/service.kanso.megacloud` alongside `service.kanso`, `context.kanso`, and `service.subtitles.kanso` on the matching channel branch (`main`/`omega`/`piers`).
@@ -170,12 +170,12 @@ Remove stale duplicate key file (which still referenced `RPDevs-Builds/service.k
 
 ### Component 3: `repository.kanso`, `development.kanso` & `.github` — Dual Omega + Piers Promotion
 
-#### [MODIFY] [`repository.kanso/.gitmodules`](file:///mnt/sharedroot/projects/Kanso-Project/repository.kanso/.gitmodules), [`repository.kanso/tests/test_addon_integrity.py`](file:///mnt/sharedroot/projects/Kanso-Project/repository.kanso/tests/test_addon_integrity.py), & [`repository.kanso/docs/README.md`](file:///mnt/sharedroot/projects/Kanso-Project/repository.kanso/docs/README.md)
+#### [MODIFY] [`repository.kanso/.gitmodules`](<workspace-root>/repository.kanso/.gitmodules), [`repository.kanso/tests/test_addon_integrity.py`](<workspace-root>/repository.kanso/tests/test_addon_integrity.py), & [`repository.kanso/docs/README.md`](<workspace-root>/repository.kanso/docs/README.md)
 - Update `omega/service.kanso.megacloud` branch from `main` → `omega`.
 - Add `piers/service.kanso.megacloud` submodule tracking branch `piers`.
 - Update `test_addon_integrity.py` expected `.gitmodules` set and `len(channels['piers'])` (`4` → `5`).
 
-#### [MODIFY] [`development.kanso/`](file:///mnt/sharedroot/projects/Kanso-Project/development.kanso) & [`Kanso-Project/.github/profile/README.md`](file:///mnt/sharedroot/projects/Kanso-Project/.github/profile/README.md)
+#### [MODIFY] [`development.kanso/`](<workspace-root>/development.kanso) & [`Kanso-Project/.github/profile/README.md`](<workspace-root>/.github/profile/README.md)
 - Update the Omega/Piers compatibility matrix across `development.kanso/AGENTS.md`, `development.kanso/docs/`, and `.github/profile/README.md` showing `service.kanso.megacloud` in **both** `omega/` and `piers/`.
 - Update GitHub Project #2 issue `development.kanso#1` noting `service.kanso.megacloud` is promoted to Kodi 22 (Piers).
 
@@ -194,7 +194,7 @@ Remove stale duplicate key file (which still referenced `RPDevs-Builds/service.k
 ### Automated Tests
 1. **`service.kanso.megacloud` Standalone Suite & CLI Check:**
    ```bash
-   cd /mnt/sharedroot/projects/Kanso-Project/service.kanso.megacloud
+   cd <workspace-root>/service.kanso.megacloud
    ruff check --select E9,F63,F7,F82,F811,F405,F541 .
    python3 -m compileall -q .
    python3 -W default -m pytest tests -v
@@ -202,21 +202,21 @@ Remove stale duplicate key file (which still referenced `RPDevs-Builds/service.k
    ```
 2. **`plugin.video.kanso` Full Verification & E2E Gate (including new AST leaf-isolation test):**
    ```bash
-   cd /mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso
+   cd <workspace-root>/plugin.video.kanso
    python3 scripts/verify_all.py --fail-below 95
    python3 scripts/e2e_v630_suite.py
    ```
 3. **Full Ecosystem Verification & Rebrand Audit:**
    ```bash
-   python3 /mnt/sharedroot/projects/Kanso-Project/development.kanso/scripts/verify_kanso_ecosystem.py
-   python3 /mnt/sharedroot/projects/Kanso-Project/development.kanso/scripts/audit_rebrand.py
+   python3 <workspace-root>/development.kanso/scripts/verify_kanso_ecosystem.py
+   python3 <workspace-root>/development.kanso/scripts/audit_rebrand.py
    ```
 4. **Live GitHub Actions & Multi-Channel Pages Check:**
    - Watch CI + Release workflows across `service.kanso.megacloud`, `repository.kanso`, `plugin.video.kanso`, and `kanso-project.github.io` complete with `success`.
    - Verify live `https://kanso-project.github.io/{omega,piers}/zips/addons.xml.gz` + `.sha256` serve `service.kanso.megacloud` (`1.1.0.omega.1` / `1.1.0.piers.1`) and `plugin.video.kanso` (`1.0.0.omega.3` / `1.0.0.piers.3`) with matching `<import addon="service.kanso.megacloud" .../>`.
 
 ### Manual Verification
-- On your Kodi 22 (Piers) device (`10.13.0.16`), run **Check for updates** on **Kanso Project Repository** and confirm:
+- On your Kodi 22 (Piers) device (`<device-ip>`), run **Check for updates** on **Kanso Project Repository** and confirm:
   1. Updating `plugin.video.kanso` automatically installs `service.kanso.megacloud` (`1.1.0.piers.1`).
   2. Opening `service.kanso.megacloud` Settings displays all fields/tooltips cleanly with working FlareSolverr toggle visibility and zero Kodi log warnings.
   3. Playing a MegaCloud/HiAnime stream resolves via in-process `kanso_megacloud` with zero listening port open.

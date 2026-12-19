@@ -3,6 +3,10 @@ __pycache__/
 *.pyo
 .pytest_cache/
 .ruff_cache/
+.hypothesis/
 .DS_Store
 thumbs.db
 scratch/
+AGENTS.local.md
+.env.local
+.gemini/

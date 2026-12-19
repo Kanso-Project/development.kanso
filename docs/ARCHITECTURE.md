@@ -1,45 +1,49 @@
 # Kanso-Project Ecosystem Architecture (`docs/ARCHITECTURE.md`)
 
-## 1. Repository Topology (12 Standalone Repositories)
+## 1. Repository Topology (16 Standalone Repositories)
 
-Every component that previously lived inside the legacy monorepo, addon repo, mapping DB, and CDN is separated into its own single-purpose GitHub repository under `Kanso-Project/` starting at **`v1.0.0`**:
+Every component lives in its own single-purpose GitHub repository under `https://github.com/Kanso-Project` and as a sibling directory under `<workspace-root>/`:
 
-```
-Kanso-Project/
-├── kanso-project.github.io/              # GitHub Pages Kodi repo (https://kanso-project.github.io/)
-├── repository.kanso/                     # xbmc.addon.repository installer pointing to kanso-project.github.io
-├── database.anime.kanso/                 # Automated multi-source SQLite DB builder -> GitHub Releases
-├── resource.images.studios.kanso.coloured/
-├── resource.images.studios.kanso.white/
-├── service.kanso.flaresolverr/           # xbmc.service Cloudflare/WAF solver
-├── service.kanso.megacloud/              # xbmc.service + script + module (:4000)
-├── metadata.anime.kanso/                 # xbmc.metadata.scraper.tvshows + movies + context
-├── service.kanso/                        # xbmc.service + xbmc.python.module (kanso_service)
-├── context.kanso/                        # kodi.context.item widget-aware menu
-├── service.subtitles.kanso/              # xbmc.subtitle.module VideoOSD bridge
-└── plugin.video.kanso/                   # xbmc.python.pluginsource flagship video add-on
+```text
+<workspace-root>/
+├── AGENTS.md -> development.kanso/WORKSPACE_AGENTS.md
+├── development.kanso/                      # Public governance, docs, scripts, plans, artwork, skills
+├── .github/                                # Org profile, reusable CI/release workflows, templates
+├── kanso-project.github.io/                # Auto-deployed GitHub Pages CDN (https://kanso-project.github.io/)
+├── repository.kanso/                       # xbmc.addon.repository installer (v2.0.0, SHA-256)
+├── database.anime.kanso/                   # Automated 14-source SQLite DB builder -> GitHub Releases
+├── resource.images.studios.kanso.coloured/ # kodi.resource.images (coloured studio logos)
+├── resource.images.studios.kanso.white/    # kodi.resource.images (monochrome white studio logos)
+├── plugin.autowidget.kanso/                # Dynamic Kodi 21/22 widget engine (LGPL-3.0-or-later)
+├── service.kanso.flaresolverr/             # Experimental Linux-only headless FlareSolverr PoC (omega only)
+├── service.kanso.megacloud/                # Dual-mode kanso_megacloud module + optional :4000 daemon
+├── metadata.anime.kanso/                   # xbmc.metadata.scraper.tvshows + movies (v2.1.0)
+├── service.kanso/                          # xbmc.service + xbmc.python.module (kanso_service)
+├── service.scraper.kanso/                  # Standalone 6-Torrent + 5-Embed scraper module + optional :5124 API
+├── context.kanso/                          # kodi.context.item widget-aware global context menu
+├── service.subtitles.kanso/                # xbmc.subtitle.module VideoOSD bridge (8 providers)
+└── plugin.video.kanso/                     # Flagship Tier 2 xbmc.python.pluginsource video add-on
 ```
 
 ---
 
-## 2. Acyclic Dependency Hierarchy
+## 2. Acyclic Dependency Hierarchy (`C-27`)
 
-1. **Zero-Internal-Dependency Tier 1:**
+1. **Zero-Internal-Dependency & Shared-Module Tier 1:**
    - `service.kanso` (`xbmc.service` + `xbmc.python.module`) imports **only** `xbmc.python` and Kodi script modules (`beautifulsoup4`, optional `soupsieve`, optional `web-pdb`, optional `inputstreamhelper`, `pyqrcode`). Its `kanso_service` package contains 10 AST-enforced zero-plugin leaf modules.
-   - `context.kanso`, `service.subtitles.kanso`, `metadata.anime.kanso`, `service.kanso.megacloud`, `service.kanso.flaresolverr`, `resource.images.studios.kanso.*`, and `repository.kanso` declare **zero** `<import>` dependencies on `plugin.video.kanso`.
+   - `service.scraper.kanso` declares `<requires>` on `service.kanso` and `service.kanso.megacloud` only (zero `plugin.video.kanso` dependency).
+   - `context.kanso`, `service.subtitles.kanso`, `metadata.anime.kanso`, `plugin.autowidget.kanso`, `service.kanso.megacloud`, `service.kanso.flaresolverr`, `resource.images.studios.kanso.*`, and `repository.kanso` declare **zero** `<import>` dependencies on `plugin.video.kanso`.
 2. **Consumer Tier 2 (`plugin.video.kanso`):**
-   - Declares `<import addon="service.kanso" version="1.0.0"/>`, `<import addon="context.kanso" version="1.0.0"/>`, and `<import addon="service.subtitles.kanso" version="1.0.0"/>`.
-   - Consumes `kanso_service` via `xbmc.python.module` (`service.kanso/resources/lib`).
-   - Optionally calls local HTTP services (`service.kanso.megacloud`, `service.kanso.flaresolverr`) and syncs offline SQLite DBs from `database.anime.kanso` GitHub Releases.
+   - Declares `<import>` dependencies on `service.kanso`, `service.kanso.megacloud`, `service.scraper.kanso`, `context.kanso`, and `service.subtitles.kanso`.
+   - Consumes `kanso_service`, `kanso_megacloud`, and `lib/kanso` via `xbmc.python.module`, and syncs offline SQLite DBs (`anime_mappings.db`, slim `v2.9` `anime_metadata.db`) from `database.anime.kanso` GitHub Releases.
 
 ---
 
-## 3. 100% GitHub-Native Hosting Model
+## 3. 100% GitHub-Native Multi-Channel Hosting Model
 
-- **Zero Custom Domains & Zero Cloudflare Edge Proxies:** `repository.kanso` (`v2.0.0`) points directly to `https://kanso-project.github.io/{repo,omega,piers}/zips/addons.xml.gz` with SHA-256 verification. GitHub Pages manages TLS certificates and HTTP serving natively.
+- **Zero Custom Domains & Zero Edge Proxies:** `repository.kanso` (`v2.0.0`) points directly to `https://kanso-project.github.io/{repo,omega,piers}/zips/addons.xml.gz` with SHA-256 verification. GitHub Pages serves static assets and TLS natively.
 - **Multi-Channel Separation (`repo/` · `omega/` · `piers/`):**
-  - `repo/` (all Kodi versions): `repository.kanso` + static studio image packs (`resource.images.studios.kanso.{coloured,white}`).
-  - `omega/` (`minversion="20.9.1" maxversion="21.89.999"`): All 7 Omega-tested runtime add-ons (5 dual-channel `.omega` builds + `metadata.anime.kanso`, `service.kanso.flaresolverr`).
-  - `piers/` (`minversion="21.90.701"`): All 5 Piers-tested runtime add-ons (`plugin.video.kanso`, `service.kanso`, `context.kanso`, `service.subtitles.kanso`, `service.kanso.megacloud`).
-  - `piers/` (`minversion="21.90.701"`): The 4 core Piers-tested add-ons (`plugin.video.kanso`, `service.kanso`, `context.kanso`, `service.subtitles.kanso`) using `+piers` Debian suffixes (`'o' < 'p'`) for automatic Kodi 21 → 22 upgrades.
-- **Dual Artifact Availability:** Each add-on repository publishes `<addon_id>-<version>.zip` + checksums permanently to its own **GitHub Releases**, while `repository.kanso` aggregates verified release tags into a zero-bloat orphan build on `kanso-project.github.io`.
+  - `repo/` (all Kodi versions): `repository.kanso`, `resource.images.studios.kanso.coloured`, `resource.images.studios.kanso.white`.
+  - `omega/` (`minversion="20.9.1" maxversion="21.89.999"`, `.omega.N` suffixes): `plugin.video.kanso`, `plugin.autowidget.kanso`, `service.kanso`, `service.scraper.kanso`, `service.kanso.megacloud`, `context.kanso`, `service.subtitles.kanso`, `metadata.anime.kanso`, and `service.kanso.flaresolverr` *(Experimental / Linux-Only PoC — not recommended for Android TV production)*.
+  - `piers/` (`minversion="21.90.701"`, `.piers.N` suffixes): `plugin.video.kanso`, `plugin.autowidget.kanso`, `service.kanso`, `service.scraper.kanso`, `service.kanso.megacloud`, `context.kanso`, `service.subtitles.kanso`, and `metadata.anime.kanso`.
+- **Dual Artifact Availability:** Each add-on repository publishes `<addon_id>-<version>.zip` + `SHA256SUMS.txt` / `MD5SUMS.txt` permanently to its own **GitHub Releases**, while `repository.kanso` aggregates verified release tags into a zero-bloat orphan build on `kanso-project.github.io`.

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Adopt [drinfernoo/plugin.program.autowidget](https://github.com/drinfernoo/plugin.program.autowidget) (`v3.7.0`, LGPL-3.0) as a standalone, modernized Kanso ecosystem add-on under `/mnt/sharedroot/projects/Kanso-Project/`, fully updated for **Kodi 21 (Omega)**, **Kodi 22 (Piers)**, and **Python 3.12–3.14**, passing `kodi-addon-checker` with 0 errors and shipping via Kanso's GitHub-native multi-channel release pipeline (`repository.kanso` → `https://kanso-project.github.io/`).
+Adopt [drinfernoo/plugin.program.autowidget](https://github.com/drinfernoo/plugin.program.autowidget) (`v3.7.0`, LGPL-3.0) as a standalone, modernized Kanso ecosystem add-on under `<workspace-root>/`, fully updated for **Kodi 21 (Omega)**, **Kodi 22 (Piers)**, and **Python 3.12–3.14**, passing `kodi-addon-checker` with 0 errors and shipping via Kanso's GitHub-native multi-channel release pipeline (`repository.kanso` → `https://kanso-project.github.io/`).
 
 ---
 

@@ -30,7 +30,7 @@ Rewrite and clean up `Kanso-Project/metadata.anime.kanso` so its layout, Kodi sc
 
 ### 1. Addon Manifest, Settings & Localization
 
-#### [MODIFY] [addon.xml](file:///mnt/sharedroot/projects/Kanso-Project/metadata.anime.kanso/addon.xml)
+#### [MODIFY] [addon.xml](<workspace-root>/metadata.anime.kanso/addon.xml)
 - Bump version to `2.0.0`.
 - Add `<import addon="xbmc.metadata" version="2.1.0"/>` alongside `xbmc.python` `3.0.1`.
 - Point `xbmc.metadata.scraper.tvshows` to `python/scraper_tvshows.py` with `cachepersistence="00:15"`.
@@ -39,7 +39,7 @@ Rewrite and clean up `Kanso-Project/metadata.anime.kanso` so its layout, Kodi sc
 - Add `<reuselanguageinvoker>true</reuselanguageinvoker>` and `<icon>resources/icon.png</icon>` under `<extension point="xbmc.addon.metadata">`.
 - Update `<summary>` / `<description>` to reflect pure anime metadata scraping (no filename renamer).
 
-#### [MODIFY] [resources/settings.xml](file:///mnt/sharedroot/projects/Kanso-Project/metadata.anime.kanso/resources/settings.xml)
+#### [MODIFY] [resources/settings.xml](<workspace-root>/metadata.anime.kanso/resources/settings.xml)
 - Migrate to `<settings version="1">` with `<section id="metadata.anime.kanso">`:
   - `general` (Preferred Title Language, Filler tagging, Trailers, Cast, Year-aware search)
   - `database` (Auto-update `mappings.db`, interval days, manual update action)
@@ -50,7 +50,7 @@ Rewrite and clean up `Kanso-Project/metadata.anime.kanso` so its layout, Kodi sc
   - `advanced` (Verbose debug logging, Fast matching, Backup/Restore settings)
 - Remove the `Renamer` category completely.
 
-#### [NEW] [resources/language/resource.language.en_gb/strings.po](file:///mnt/sharedroot/projects/Kanso-Project/metadata.anime.kanso/resources/language/resource.language.en_gb/strings.po)
+#### [NEW] [resources/language/resource.language.en_gb/strings.po](<workspace-root>/metadata.anime.kanso/resources/language/resource.language.en_gb/strings.po)
 - Add standard Kodi `.po` string IDs (`#30000`–`#30599`) referenced by `<settings version="1">`.
 
 #### [MOVE] `icon.png` -> `resources/icon.png`
@@ -59,11 +59,11 @@ Rewrite and clean up `Kanso-Project/metadata.anime.kanso` so its layout, Kodi sc
 
 ### 2. Remove Renamer & Legacy Root Scripts
 
-#### [DELETE] [kanso_renamer.py](file:///mnt/sharedroot/projects/Kanso-Project/metadata.anime.kanso/kanso_renamer.py)
-#### [DELETE] [context_main.py](file:///mnt/sharedroot/projects/Kanso-Project/metadata.anime.kanso/context_main.py)
-#### [DELETE] [debug_kodi.py](file:///mnt/sharedroot/projects/Kanso-Project/metadata.anime.kanso/debug_kodi.py)
-#### [DELETE] [scraper.py](file:///mnt/sharedroot/projects/Kanso-Project/metadata.anime.kanso/scraper.py)
-#### [DELETE] [scraper_movies.py](file:///mnt/sharedroot/projects/Kanso-Project/metadata.anime.kanso/scraper_movies.py)
+#### [DELETE] [kanso_renamer.py](<workspace-root>/metadata.anime.kanso/kanso_renamer.py)
+#### [DELETE] [context_main.py](<workspace-root>/metadata.anime.kanso/context_main.py)
+#### [DELETE] [debug_kodi.py](<workspace-root>/metadata.anime.kanso/debug_kodi.py)
+#### [DELETE] [scraper.py](<workspace-root>/metadata.anime.kanso/scraper.py)
+#### [DELETE] [scraper_movies.py](<workspace-root>/metadata.anime.kanso/scraper_movies.py)
 
 ---
 
@@ -110,11 +110,11 @@ Key improvements in `python/lib/kanso_scraper/`:
 
 ### 4. Tests & Documentation
 
-#### [MODIFY] [tests/test_addon_integrity.py](file:///mnt/sharedroot/projects/Kanso-Project/metadata.anime.kanso/tests/test_addon_integrity.py)
+#### [MODIFY] [tests/test_addon_integrity.py](<workspace-root>/metadata.anime.kanso/tests/test_addon_integrity.py)
 - Update entrypoint, `addon.xml` (`xbmc.metadata` 2.1.0, `reuselanguageinvoker`, no `kodi.context.item`, no `kanso_renamer.py`), `<settings version="1">` + `strings.po` validation.
 - Add tests for `PathSpecificSettings`, `uniqueIDs` `getdetails`/`getepisodelist` JSON parsing, multi-provider `nfo.py` parsing, `data_utils.py` `InfoTagVideo` calls, and `db_connector.py` + `updater.py`.
 
-#### [MODIFY] [README.md](file:///mnt/sharedroot/projects/Kanso-Project/metadata.anime.kanso/README.md) & [docs/README.md](file:///mnt/sharedroot/projects/Kanso-Project/metadata.anime.kanso/docs/README.md)
+#### [MODIFY] [README.md](<workspace-root>/metadata.anime.kanso/README.md) & [docs/README.md](<workspace-root>/metadata.anime.kanso/docs/README.md)
 - Remove renamer documentation; document the new official-pattern architecture and settings.
 
 ---
@@ -123,7 +123,7 @@ Key improvements in `python/lib/kanso_scraper/`:
 
 ### Automated Tests
 ```bash
-cd /mnt/sharedroot/projects/Kanso-Project/metadata.anime.kanso
+cd <workspace-root>/metadata.anime.kanso
 ruff check --select=E9,F63,F7,F82 .
 python3 -m compileall -q .
 python3 -W default -m unittest discover -s tests -p "test_*.py" -v

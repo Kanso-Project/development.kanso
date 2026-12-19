@@ -1,7 +1,7 @@
 # Kanso-Project Migration & Release Roadmap (`docs/PLANS.md`)
 
 ## Phase 0 — Workspace Governance & `.github` Infrastructure (Active)
-- Clean up `/mnt/sharedroot/projects/Kanso-Project` (`README.md`, `AGENTS.md`, `docs/`, `scripts/verify_kanso_ecosystem.py`).
+- Clean up `<workspace-root>/` (`README.md`, `WORKSPACE_AGENTS.md`, `AGENTS.md`, `docs/`, `scripts/verify_kanso_ecosystem.py`).
 - Configure `Kanso-Project/.github` profile README and reusable test/release workflows.
 
 ## Phase 1 — Distribution Hub (`kanso-project.github.io` + `repository.kanso`)

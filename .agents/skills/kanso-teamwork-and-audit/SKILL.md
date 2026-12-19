@@ -9,11 +9,11 @@ description: >-
 
 # plugin.video.kanso Multi-Agent Execution, Adversarial Closure & `/learn` Cycle
 
-Execute all operations inside `/mnt/sharedroot/projects/Kanso-Project/plugin.video.kanso/`. Zero writes or mutating commands against `10.13.0.16`.
+Execute all operations inside `<workspace-root>/plugin.video.kanso/`. Zero writes or mutating commands against live Kodi test devices.
 
 ## 1. Execution Modes (`/teamwork` vs. In-Session Fallback)
 1. Use `/plan` first to align read-only baselines (`docs/CONCERNS.md`, `docs/PLANS.md`, `docs/teamwork/SPRINT_BOARD.md`).
-2. Execute waves strictly in dependency order with `scripts/verify_all.py --fail-below 65` + `scripts/e2e_v630_suite.py` between gates.
+2. Execute waves strictly in dependency order with `scripts/verify_all.py --fail-below 95` + `scripts/e2e_v630_suite.py` between gates.
 3. **In-Session Fallback Rule**: If spawning `/teamwork` sub-sessions encounters `429 RESOURCE_EXHAUSTED` or the user asks to run in the active session, complete the entire workflow in-session without spawning subagents.
 
 ## 2. Mandatory Stage 3 Adversarial Claim-to-Code Closure Audit
@@ -31,7 +31,7 @@ Never accept self-reported completion at face value before release or sign-off. 
 1. Extract live ground truth first (all 4 `addon.xml` manifests, 3 `settings.xml` files, `strings.po`, `ALL_SERVICES`, `verify_all.py`, CI workflows, test output).
 2. Encode newly discovered bugs or drift patterns directly into executable `tests/lint/` checks (`test_ast_integrity.py`, `test_docs_and_customizations.py`) rather than prose alone.
 3. Sync docs (`AGENTS.md < 22,000` bytes, `docs/*.md`, `CHANGEREPORT.md`, `docs/teamwork/*`) and `.agents/skills/*/SKILL.md`.
-4. Verify with `scripts/qa_fast.py`, `scripts/verify_all.py --fail-below 65 --verbose`, and `scripts/e2e_v630_suite.py`.
+4. Verify with `scripts/qa_fast.py`, `scripts/verify_all.py --fail-below 95 --verbose`, and `scripts/e2e_v630_suite.py`.
 
 ## 4. References
 - Governance hub: [docs/teamwork/README.md](../../../docs/teamwork/README.md)
