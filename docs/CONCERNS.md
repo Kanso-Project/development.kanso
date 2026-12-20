@@ -8,10 +8,10 @@ Source: strictly read-only HTTP GET `http://<device-ip>:8081/tail?offset=<N>` vi
 
 | Field | Value |
 |---|---|
-| Log session started | 2026-12-12 02:54:09 (Kodi 22.0-RC2, Android ARM 32-bit) |
-| **Last line reviewed** | **2026-12-12 18:02:58.413** (primary durable timestamp cursor) |
-| **Next review offset** | n/a (full `adb pull` of `kodi.old.log` tail + `kodi.log`, 5,863 lines / 905,425 B; use `--since "2026-12-12 18:02:58"`) |
-| Add-on versions at last review | `plugin.video.kanso v1.3.0.piers.3`, `plugin.autowidget.kanso v1.2.4.piers.1` (v1.3.0 uncommitted locally), `service.kanso v1.1.0.piers.2`, `service.scraper.kanso v1.2.0.piers.2`, `service.kanso.megacloud v1.1.0.piers.1` |
+| Log session started | 2026-12-19 17:34:15 (Kodi 22.0-RC2, Android ARM 32-bit) |
+| **Last line reviewed** | **2026-12-19 19:35:04.649** (primary durable timestamp cursor) |
+| **Next review offset** | n/a (full `adb pull` of `kodi.old.log` [5,077 lines / 807,809 B] + `kodi.log` [1,836 lines / 247,138 B] from `<device-ip>`; use `--since "2026-12-19 19:35:04.649"`) |
+| Add-on versions at last review | `plugin.video.kanso v1.3.17.piers.1`, `plugin.autowidget.kanso v1.3.2.piers.1`, `service.kanso v1.1.5.piers.1`, `service.scraper.kanso v1.2.4.piers.1`, `service.kanso.megacloud v1.1.0.piers.1`, `context.kanso v1.0.0.piers.2`, `service.subtitles.kanso v1.0.0.piers.2`, `metadata.anime.kanso v2.1.0`, `repository.kanso v2.0.0` |
 
 ## Review History
 
@@ -22,6 +22,7 @@ Source: strictly read-only HTTP GET `http://<device-ip>:8081/tail?offset=<N>` vi
 | 1 | 2026-12-06 01:13 | `01:05:26` to `01:13:31` (`0` → `110,061` B, 879 lines) | First live `Kanso` Piers baseline after auto-update to `plugin.video.kanso v1.0.0.piers.3` + `service.kanso.megacloud v1.1.0.piers.1`. **`0` Kanso errors, `0` canonical concerns (`C-06`/`C-11`/`C-14`/`C-34`–`C-38`), `0` SQLite errors, `0` orphaned settings.** Auto-changelog (`textviewer.xml`) and resolver failover (`anikoto` dead `fetch.nexabloom.top` → Premiumize MKV + Python chapters + AniSkip `101-191s` auto-skip) confirmed working. |
 | 4 | 2026-12-11 21:40 | `01:31:32` to `21:32:02` (full session, 12,191 lines, via `adb pull`) | Re-review of a ~20h session under `plugin.video.kanso v1.3.0.piers.3`. **`0` Kanso `error` lines, `0` `plugin.autowidget.kanso`/`service.kanso`/`service.scraper.kanso` errors or warnings, `0` Python tracebacks from Kanso.** `~45` Kanso `warning` lines, all resolver/playback-failover related (see C-50..C-53). SeaDex/TsukiHime/Zero-Wait (`72` events) healthy. 11 `failover` metrics: 9 succeeded, 2 failed (`premature_eof`). New concerns C-50..C-58 logged below. All 11 Python tracebacks, 31 `Empty batch call`, 186 `Passing None` are third-party (see Non-Kanso table). |
 | 5 | 2026-12-12 18:05 | `kodi.old.log` `12-11 21:32:02` → `12-12 00:14:11` (1,737 lines) + `kodi.log` `12-12 02:54:09` → `18:02:58` (5,863 lines) | **CRITICAL C-55 confirmation:** `kodi.old.log` ended in a **native 32-bit `SIGABRT` crash (`status=6`, `pss=1.9GB`, `rss=1.2GB`) at `2026-12-12 00:14:13`** after `MemoryWatermarkGuard` fired **11 more times** (`VmSize` climbed `3538.2MB → 3703.6MB`, `138` `OutputPicture` timeouts). In the new 15h `kodi.log` session: **`0` Kanso errors, `0` Kanso Python tracebacks, `0` `plugin.autowidget.kanso`/`service.kanso`/`service.scraper.kanso` errors or warnings**, `5` Kanso warnings (C-50/C-51/C-52/C-53). New `C-59` logged for `SIGABRT` exit confirmation & `root`/`watch_history` `init_ms` spikes (`54–68s`). |
+| 6 | 2026-12-19 19:45 | `kodi.old.log` `12-19 00:04:56` → `17:32:19.186` (5,077 lines) + `kodi.log` `12-19 17:34:15` → `19:35:04.649` (1,836 lines) | Full ADB audit from `<device-ip>` on `plugin.video.kanso v1.3.17.piers.1` + `plugin.autowidget.kanso v1.3.2.piers.1`. **`0` Kanso Python tracebacks, `0` `MemoryWatermarkGuard` fires, `0` errors/warnings across all 6 companion add-ons, `10/10` (100%) `Zero-Wait` hits.** Identified **C-60 (High)**: cross-host `kanso.megaplay.dead` negative-cache poisoning caused all `8` `is not playable` errors (`mal_id=61987` Ep `2,5,6,7,8,9,10,11`). `dumpsys activity exit-info` showed two 32-bit `SIGSEGV` (`status=11`) exits (`00:04:29`, `17:32:21`). Concurrent AutoWidget dequeues drove `C-58` `init_ms` spikes (`48.7–55.1s` vs `1.2–3.8s` idle). |
 
 ## Carried-Forward Watch Items
 
@@ -87,3 +88,26 @@ Source: strictly read-only HTTP GET `http://<device-ip>:8081/tail?offset=<N>` vi
 - `script.artistslideshow`: `3` `CPythonInvoker` warnings.
 - `plugin.video.umbrella`: `120` `TRAKT: request failed ... status=404` warnings.
 - External JSON-RPC / skin / Kodi pipeline: `36` `JSONRPC: Empty batch call`, `337` `Passing None where a string is expected`, `10` `Control 57 in window 10025 ... can't focus`, `138` (`kodi.old.log` tail) + `13` (`kodi.log`) `OutputPicture - timeout waiting for buffer`, `4` `MSGQ_NOT_INITIALIZED`, `19` `/fake/path/to/force/refresh/on/home` `VideoInfoScanner` scans.
+
+## Review #6 Update & New Findings (2026-12-19)
+
+### New & Updated Concerns (`12-19 00:04:56` → `19:35:04.649`)
+
+| ID | Severity | Status / New Evidence (`2026-12-19`) | Actionable Next Step |
+|---|---|---|---|
+| C-60 | **High** | **Cross-host `kanso.megaplay.dead` negative-cache poisoning (Fixed on `main`).** `_series_cache_key()` keyed solely on `mal_id:lang` without hostname (`netloc`), persisting `1800s` in `Window(10000)` `kanso.megaplay.dead`. When `HiAnime` probed `zokoanime.video/stream/mal/61987/*/dub` (`No player id`), it wrote `61987:dub` and immediately suppressed `Anikoto`'s healthy `megaplay.buzz` and `megaplays.se` lookups on the next episode (`~15–21m` later), causing all **8** `Item 'plugin://plugin.video.kanso/play/61987/{2,5,6,7,8,9,10,11}' is not playable` errors (`6` in `kodi.old.log`, `2` in `kodi.log`) and suppressing `Anikoto` on `mal_id=63431` Ep 5 & 7. On Ep 11, a `megaplay.buzz` miss also immediately poisoned `megaplays.se`. | Fixed in lockstep across `plugin.video.kanso/resources/lib/ui/megaplay_extractor.py` and `service.scraper.kanso/lib/kanso/modules/extractors.py` by scoping `_series_cache_key()` to `host:mal_id:lang` (normalized lowercase hostname, ignoring legacy 2-part keys on load). Ready for next patch release (`plugin.video.kanso`, `service.scraper.kanso`). |
+| C-55 / C-59 | **High** | **`0` `MemoryWatermarkGuard` fires** across both `2026-12-19` logs, but `dumpsys activity exit-info` recorded two native 32-bit `SIGNALED` `status=11` (`SIGSEGV`) exits on `2026-12-19`: `00:04:29.717` (`pid=16245`, `pss=1.8GB`, `rss=1.1GB`, `importance=400`) and `17:32:21.865` (`pid=24796`, `pss=1.3GB`, `rss=0.90GB`, `importance=100`, immediately after 2 simultaneous `plugin.video.kanso` AutoWidget dequeues `107 ms` apart at `17:32:19.079`/`.186`). | Continue monitoring `SIGSEGV` frequency after deploying AutoWidget per-plugin-host serialization (reduces concurrent cold CPython invoker memory/CPU spikes on 32-bit ARM). |
+| C-58 | Medium | **Route `init_ms` contention (`plugin.video.kanso#2`):** `kodi.old.log` (`142` route events, `126` non-blocking): `init_ms` median **`2,842 ms`**, avg `5,599 ms`, p90 `7,237 ms`, max **`55,050 ms`** (`browse_year`), with concurrent widget/browse bursts pushing `init_ms` to `48.7–55.1s` and `total_ms` to `67.1–71.6s`. Uncontended `kodi.log` (`43` events, `33` non-blocking): `init_ms` median `3,771 ms`, max `13,315 ms`, min **`1,193 ms`**. | Implemented addon-agnostic per-plugin-host serialization + `1.5s` inter-item stagger in `plugin.autowidget.kanso/resources/lib/refresh.py` (`RefreshService._processQueue`) so 2 workers never concurrently invoke the same `plugin://<addon_id>` while distinct plugins still refresh in parallel. |
+| C-50 | Medium | `fetch1.nexabloom.top` appeared `13×` (`kodi.old.log`) + `4×` (`kodi.log`) with clean failover; `0` Kanso tracebacks. | Still warrants persistent cross-scrape host-health negative caching when prioritized. |
+| C-52 / C-14 | Low | `peer(56)` CURL receive errors: `20×` (`kodi.old.log`), `0×` (`kodi.log`). | External CDN reset; watch for recurrence. |
+| C-53 | Low | `premature_eof`: `1×` (`kodi.old.log` `13:36:31` `mal_id=61987` ep 3 `success=false`), `0×` (`kodi.log`). | Monitor after `C-60` fix ensures `Anikoto` + `megaplays.se` failover candidates stay available. |
+| C-54 / C-56 | Improved | `nekotube.cc`: **`0×`** across both logs. `AnimePahe: search API returned no or invalid JSON`: **`0×`** across both logs. | Keep watching on future audits. |
+
+### Kanso Add-ons Clean in Review #6 (`12-19`)
+- `plugin.autowidget.kanso v1.3.2.piers.1`, `service.kanso v1.1.5.piers.1`, `service.scraper.kanso v1.2.4.piers.1`, `service.kanso.megacloud v1.1.0.piers.1`, `context.kanso v1.0.0.piers.2`, `service.subtitles.kanso v1.0.0.piers.2`, `metadata.anime.kanso v2.1.0`: **`0` errors, `0` warnings**.
+- `Zero-Wait` hits: **`10/10` (100% hit rate)** (`4` in `kodi.old.log` + `6` in `kodi.log`); `0` `C-06`/`C-11`/`C-34`–`C-38` concerns; `0` Kanso Python tracebacks.
+
+### Non-Kanso Items Seen in Review #6 (Informational)
+- `plugin.video.umbrella`: `96` (`kodi.old.log`) + `12` (`kodi.log`) `TRAKT: request failed ... status=404` warnings.
+- `plugin.video.themoviedb.helper`: **`0`** Python tracebacks in both logs.
+- External JSON-RPC / Kodi pipeline: `35` + `5` `JSONRPC: Empty batch call`, `10` + `4` `OutputPicture - timeout waiting for buffer`, `5` + `1` `VideoInfoScanner` scans.
