@@ -314,6 +314,35 @@ def run_preflight(repo_dir: str, addon_id: str) -> None:
         run_cmd([sys.executable, "-W", "default", "-m", "pytest", "-q", "tests"], cwd=repo_dir, capture=False)
 
 
+def run_doc_preflight(
+    addon_ids: list[str],
+    workspace_root: str = KANSO_ROOT,
+    skip_doc_check: bool = False,
+    runner=None,
+) -> None:
+    """Validate target repos' docs/portability and rendered ecosystem blocks before cutting tags."""
+    if skip_doc_check:
+        print(
+            "  [WARN] --skip-doc-check specified; bypassing pre-tag documentation, portability, "
+            "and rendered ecosystem catalog gates!"
+        )
+        return
+
+    exec_fn = runner or run_cmd
+    verify_script = os.path.join(_SCRIPTS_DIR, "verify_kanso_ecosystem.py")
+    render_script = os.path.join(_SCRIPTS_DIR, "render_ecosystem_docs.py")
+
+    verify_cmd = [sys.executable, verify_script, "--workspace-dir", str(workspace_root), "--checks-only"]
+    for aid in addon_ids:
+        verify_cmd.extend(["--repo", aid])
+    print(f"  [Doc Pre-flight] Verifying portability & doc gates for {', '.join(addon_ids)}...")
+    exec_fn(verify_cmd, cwd=str(workspace_root), capture=False)
+
+    render_cmd = [sys.executable, render_script, "--workspace-dir", str(workspace_root), "--check"]
+    print("  [Doc Pre-flight] Checking marker-generated ecosystem catalog & channel tables...")
+    exec_fn(render_cmd, cwd=str(workspace_root), capture=False)
+
+
 def build_batch_updates_payload(released: list[dict]) -> list[dict]:
     """Build repository.kanso `batch_update` client_payload.updates array."""
     updates: list[dict] = []
@@ -542,6 +571,11 @@ def main() -> int:
     parser.add_argument("--title", default="", help="Short release title banner (<=32 chars recommended).")
     parser.add_argument("-m", "--message", default="", help="Semicolon- or newline-separated changelog/news highlights.")
     parser.add_argument("--skip-tests", action="store_true", help="Skip local pre-flight test suites.")
+    parser.add_argument(
+        "--skip-doc-check",
+        action="store_true",
+        help="Emergency bypass for pre-tag verify_kanso_ecosystem.py & render_ecosystem_docs.py --check gates (prints loud warning).",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Validate plan, versions, and pre-flight gates without mutating git or pushing.")
     parser.add_argument("--no-push", action="store_true", help="Commit and tag locally without pushing to origin.")
     parser.add_argument(
@@ -588,6 +622,8 @@ def main() -> int:
     if not args.skip_tests:
         for item in plan_items:
             run_preflight(item["repo_dir"], item["addon_id"])
+
+    run_doc_preflight(ordered, workspace_root=KANSO_ROOT, skip_doc_check=args.skip_doc_check)
 
     if args.dry_run:
         print("\n✅ [DRY RUN] All pre-flight gates passed; no commits, tags, or pushes made.")

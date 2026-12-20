@@ -138,6 +138,64 @@ class TestKansoReleaseHelpers(unittest.TestCase):
         self.assertIn("plugin.video.kanso", table)
         self.assertIn("repository.kanso", table)
 
+    def test_run_doc_preflight_invokes_verify_and_render_check(self):
+        calls = []
+
+        def fake_runner(cmd, cwd=None, check=True, capture=True):
+            calls.append((cmd, cwd))
+            return None
+
+        kanso_release.run_doc_preflight(
+            ["service.kanso", "plugin.video.kanso"],
+            workspace_root="/virtual/ws",
+            skip_doc_check=False,
+            runner=fake_runner,
+        )
+        self.assertEqual(len(calls), 2)
+        verify_cmd, verify_cwd = calls[0]
+        render_cmd, render_cwd = calls[1]
+        self.assertEqual(verify_cwd, "/virtual/ws")
+        self.assertEqual(render_cwd, "/virtual/ws")
+        self.assertTrue(verify_cmd[1].endswith("verify_kanso_ecosystem.py"))
+        self.assertIn("--checks-only", verify_cmd)
+        self.assertIn("service.kanso", verify_cmd)
+        self.assertIn("plugin.video.kanso", verify_cmd)
+        self.assertTrue(render_cmd[1].endswith("render_ecosystem_docs.py"))
+        self.assertIn("--check", render_cmd)
+
+    def test_run_doc_preflight_failure_blocks_release(self):
+        def failing_runner(cmd, cwd=None, check=True, capture=True):
+            raise RuntimeError("doc drift detected")
+
+        with self.assertRaisesRegex(RuntimeError, "doc drift detected"):
+            kanso_release.run_doc_preflight(
+                ["plugin.video.kanso"],
+                workspace_root="/virtual/ws",
+                skip_doc_check=False,
+                runner=failing_runner,
+            )
+
+    def test_run_doc_preflight_skip_flag_bypasses_with_warning(self):
+        import io
+        from contextlib import redirect_stdout
+
+        calls = []
+
+        def fake_runner(cmd, cwd=None, check=True, capture=True):
+            calls.append(cmd)
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            kanso_release.run_doc_preflight(
+                ["plugin.video.kanso"],
+                workspace_root="/virtual/ws",
+                skip_doc_check=True,
+                runner=fake_runner,
+            )
+        self.assertEqual(calls, [])
+        self.assertIn("[WARN]", buf.getvalue())
+        self.assertIn("--skip-doc-check", buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

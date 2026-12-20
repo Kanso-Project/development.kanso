@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared workspace root, canonical repo registry, and telemetry host helpers.
+"""Shared workspace root, canonical repo registry, XML metadata, and telemetry host helpers.
 
 Pure Python standard library with zero subprocess/network imports so strictly
 read-only scripts (such as audit_onn_logs.py) can import this module safely.
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import urllib.parse
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,7 +20,7 @@ ROUTER_REL_PATH = "development.kanso/WORKSPACE_AGENTS.md"
 
 @dataclass(frozen=True)
 class RepoSpec:
-    """Canonical metadata for a single Kanso-Project repository."""
+    """Canonical structural metadata for a single Kanso-Project repository."""
 
     name: str
     channels: tuple[str, ...] = ()
@@ -29,6 +30,12 @@ class RepoSpec:
     addon_xml_rel: str = "addon.xml"
     verify_order: int = 100
     branch_per_channel: bool = False
+    tier: str = "Tier 1"
+    profile_type: str = "Add-on"
+    summary: str = ""
+    profile_summary: str = ""
+    doc_rel: str = "docs/README.md"
+    channel_label: str = ""
 
 
 ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
@@ -37,18 +44,36 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         channels=(),
         kind="governance",
         verify_order=5,
+        tier="Governance",
+        profile_type="Dev &amp; Tooling",
+        summary="Public workspace governance, cross-repo docs, scripts, source artwork, plans, shared skills",
+        profile_summary="Public workspace standards, cross-repo docs, bootstrap/verification scripts, plans &amp; shared skills",
+        doc_rel="docs/README.md",
+        channel_label="Governance & Tooling",
     ),
     RepoSpec(
         name=".github",
         channels=(),
         kind="org",
         verify_order=6,
+        tier="Org CI",
+        profile_type="Org CI",
+        summary="Organization profile, reusable Kodi CI/release workflows, community health templates",
+        profile_summary="Organization profile, reusable Kodi CI/release workflows &amp; community health templates",
+        doc_rel="profile/README.md",
+        channel_label="Org Profile & Reusable CI",
     ),
     RepoSpec(
         name="database.anime.kanso",
         channels=(),
         kind="data",
         verify_order=10,
+        tier="Data",
+        profile_type="Data Pipeline",
+        summary="Automated 15-source SQLite anime ID mapping & slim `v2.9` metadata DB pipeline",
+        profile_summary="Automated 15-source anime ID mapping &amp; slim `v2.9` metadata SQLite DB releases",
+        doc_rel="docs/README.md",
+        channel_label="Data Releases",
     ),
     RepoSpec(
         name="resource.images.studios.kanso.coloured",
@@ -56,6 +81,11 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         kind="resource",
         has_addon_xml=True,
         verify_order=15,
+        tier="Resource",
+        profile_type="Resource Pack",
+        summary="Coloured anime production studio logo pack",
+        profile_summary="Coloured anime production studio logos",
+        doc_rel="docs/README.md",
     ),
     RepoSpec(
         name="resource.images.studios.kanso.white",
@@ -63,6 +93,11 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         kind="resource",
         has_addon_xml=True,
         verify_order=16,
+        tier="Resource",
+        profile_type="Resource Pack",
+        summary="Monochrome white anime production studio logo pack",
+        profile_summary="Monochrome white anime production studio logos",
+        doc_rel="docs/README.md",
     ),
     RepoSpec(
         name="plugin.autowidget.kanso",
@@ -71,6 +106,11 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         has_addon_xml=True,
         verify_order=20,
         branch_per_channel=True,
+        tier="Tier 1",
+        profile_type="Widget Engine",
+        summary="Dynamic Kodi 21/22 widget rotator, merger & shortcut manager (LGPL-3.0-or-later)",
+        profile_summary="Auto-refreshing dynamic widget helper for Kodi skins and Kanso hubs",
+        doc_rel="README.md",
     ),
     RepoSpec(
         name="service.kanso.flaresolverr",
@@ -78,6 +118,11 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         kind="addon",
         has_addon_xml=True,
         verify_order=25,
+        tier="Tier 1",
+        profile_type="Solver Service",
+        summary="Experimental Linux-only headless FlareSolverr Proof of Concept (NOT RECOMMENDED FOR PRODUCTION USE)",
+        profile_summary="Experimental Linux-only headless FlareSolverr Proof of Concept. Available for reference, NOT RECOMMENDED FOR PRODUCTION USE",
+        doc_rel="docs/README.md",
     ),
     RepoSpec(
         name="service.kanso.megacloud",
@@ -86,6 +131,11 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         has_addon_xml=True,
         verify_order=30,
         branch_per_channel=True,
+        tier="Tier 1",
+        profile_type="Service + Module",
+        summary="Dual-mode MegaCloud/Rabbitstream decryptor (`kanso_megacloud` + optional `:4000` daemon)",
+        profile_summary="Dual-mode MegaCloud/Rabbitstream decryptor (`kanso_megacloud` module + optional `:4000` HTTP solver)",
+        doc_rel="docs/README.md",
     ),
     RepoSpec(
         name="metadata.anime.kanso",
@@ -93,6 +143,11 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         kind="addon",
         has_addon_xml=True,
         verify_order=35,
+        tier="Tier 1",
+        profile_type="Metadata Scraper",
+        summary="Kodi TV/Movie anime library metadata scraper backed by `database.anime.kanso` — Alpha Phase",
+        profile_summary="Kodi library TV show, episode &amp; movie anime scraper — Alpha Phase",
+        doc_rel="docs/README.md",
     ),
     RepoSpec(
         name="service.kanso",
@@ -101,6 +156,11 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         has_addon_xml=True,
         verify_order=40,
         branch_per_channel=True,
+        tier="Tier 1",
+        profile_type="Service + Module",
+        summary="Background sync/OAuth daemon + shared `kanso_service` zero-plugin runtime leaves",
+        profile_summary="Background sync/OAuth daemon and shared `kanso_service` runtime primitives",
+        doc_rel="docs/README.md",
     ),
     RepoSpec(
         name="context.kanso",
@@ -109,6 +169,11 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         has_addon_xml=True,
         verify_order=45,
         branch_per_channel=True,
+        tier="Tier 1",
+        profile_type="Context Menu",
+        summary="Widget-aware global Kodi context menu with RO SQLite URI lookups",
+        profile_summary="Widget-aware context menu actions for skins and `MyVideoNav`",
+        doc_rel="docs/README.md",
     ),
     RepoSpec(
         name="service.subtitles.kanso",
@@ -117,6 +182,11 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         has_addon_xml=True,
         verify_order=46,
         branch_per_channel=True,
+        tier="Tier 1",
+        profile_type="Subtitle Service",
+        summary="Native Kodi VideoOSD subtitle bridge across 8 anime subtitle providers",
+        profile_summary="Native VideoOSD subtitle provider bridge (8 providers)",
+        doc_rel="docs/README.md",
     ),
     RepoSpec(
         name="service.scraper.kanso",
@@ -125,6 +195,11 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         has_addon_xml=True,
         verify_order=50,
         branch_per_channel=True,
+        tier="Tier 1",
+        profile_type="Scraper Service",
+        summary="Standalone Torrent & Embed anime scraper module, CLI & optional `:5124` HTTP API",
+        profile_summary="Standalone Torrent &amp; Embed anime scraper module &amp; optional `:5124` HTTP API",
+        doc_rel="README.md",
     ),
     RepoSpec(
         name="plugin.video.kanso",
@@ -133,6 +208,11 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         has_addon_xml=True,
         verify_order=60,
         branch_per_channel=True,
+        tier="Tier 2",
+        profile_type="Video Add-on",
+        summary="Flagship anime streaming, Discover Hub, Zero-Wait SmartPlay & multi-tracker watchlist add-on",
+        profile_summary="Flagship anime streaming, Discover Hub, SmartPlay &amp; multi-tracker watchlist add-on",
+        doc_rel="docs/README.md",
     ),
     RepoSpec(
         name="repository.kanso",
@@ -141,6 +221,12 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         has_addon_xml=True,
         addon_xml_rel="repo/repository.kanso/addon.xml",
         verify_order=70,
+        tier="Infra",
+        profile_type="Kodi Repository",
+        summary="Multi-channel Kodi repository aggregator (SHA-256 verified)",
+        profile_summary="Multi-channel repository installer (`repo/`, `omega/`, `piers/`) with SHA-256 verification",
+        doc_rel="docs/README.md",
+        channel_label="`repo` (aggregator)",
     ),
     RepoSpec(
         name="kanso-project.github.io",
@@ -148,10 +234,44 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         kind="pages_cdn",
         is_pages_cdn=True,
         verify_order=90,
+        tier="CDN",
+        profile_type="Pages CDN",
+        summary="Auto-deployed GitHub Pages CDN (`repo/`, `omega/`, `piers/`) — read-only locally",
+        profile_summary="Auto-deployed GitHub Pages CDN (`repo/`, `omega/`, `piers/`)",
+        doc_rel="",
+        channel_label="GitHub Pages CDN",
     ),
 )
 
 ECOSYSTEM_REPO_MAP: dict[str, RepoSpec] = {spec.name: spec for spec in ECOSYSTEM_REPOS}
+
+
+@dataclass(frozen=True)
+class AddonXmlMeta:
+    """Validated metadata extracted from an add-on's addon.xml."""
+
+    addon_id: str
+    version: str
+    extension_points: tuple[str, ...]
+
+
+def read_addon_xml_meta(repo_dir: Path, xml_rel: str = "addon.xml") -> AddonXmlMeta:
+    """Parse addon.xml via ElementTree, preserving exact <extension point='...'> declaration order.
+
+    Excludes the trailing ``xbmc.addon.metadata`` metadata block from ``extension_points``
+    while keeping every runtime extension point in exact XML declaration order (critical for
+    Kodi ``CAddonInfo::MainType()``). Raises FileNotFoundError or ET.ParseError on errors.
+    """
+    xml_path = repo_dir / xml_rel
+    root = ET.parse(xml_path).getroot()
+    addon_id = root.attrib.get("id", "").strip()
+    version = root.attrib.get("version", "").strip()
+    ext_points: list[str] = []
+    for ext in root.findall("extension"):
+        point = (ext.attrib.get("point") or "").strip()
+        if point and point != "xbmc.addon.metadata" and point not in ext_points:
+            ext_points.append(point)
+    return AddonXmlMeta(addon_id=addon_id, version=version, extension_points=tuple(ext_points))
 
 
 def resolve_workspace_root(override: str | os.PathLike[str] | None = None) -> Path:

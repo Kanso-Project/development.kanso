@@ -1,0 +1,173 @@
+name: Weekly Ecosystem Documentation & Alignment Drift Audit
+
+on:
+  schedule:
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: ecosystem-drift
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout development.kanso
+        uses: actions/checkout@v6
+        with:
+          path: workspace/development.kanso
+
+      - name: Set up Python 3.12 & QA Dependencies
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install Audit Dependencies
+        run: pip install --disable-pip-version-check pytest ruff pyyaml
+
+      - name: Wire Workspace Router & Shallow-Clone Sibling Repositories
+        run: python3 workspace/development.kanso/scripts/setup_workspace.py --clone-all --shallow
+
+      - name: Run Ecosystem Portability, Marker-Sync & Tooling Tests
+        id: audit
+        run: |
+          set +e
+          REPORT="$RUNNER_TEMP/drift_report.txt"
+          : > "$REPORT"
+          rc=0
+
+          {
+            echo "=== 1. verify_kanso_ecosystem.py --checks-only ==="
+            python3 workspace/development.kanso/scripts/verify_kanso_ecosystem.py \
+              --workspace-dir workspace \
+              --checks-only
+          } >> "$REPORT" 2>&1
+          s1=$?
+          if [ "$s1" -ne 0 ]; then rc=1; fi
+
+          {
+            echo ""
+            echo "=== 2. render_ecosystem_docs.py --check ==="
+            python3 workspace/development.kanso/scripts/render_ecosystem_docs.py \
+              --workspace-dir workspace \
+              --check
+          } >> "$REPORT" 2>&1
+          s2=$?
+          if [ "$s2" -ne 0 ]; then rc=1; fi
+
+          {
+            echo ""
+            echo "=== 3. pytest workspace/development.kanso/tests ==="
+            python3 -W default -m pytest workspace/development.kanso/tests
+          } >> "$REPORT" 2>&1
+          s3=$?
+          if [ "$s3" -ne 0 ]; then rc=1; fi
+
+          cat "$REPORT"
+          echo "audit_ran=true" >> "$GITHUB_OUTPUT"
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Report Drift Issue or Auto-Close on Clean Pass
+        if: always() && steps.audit.outputs.audit_ran == 'true'
+        uses: actions/github-script@v7
+        env:
+          DRIFT_REPORT_PATH: ${{ runner.temp }}/drift_report.txt
+          AUDIT_EXIT_CODE: ${{ steps.audit.outputs.exit_code }}
+        with:
+          script: |
+            const fs = require('fs');
+            const ISSUE_TITLE = 'Ecosystem Documentation & Alignment Drift Report';
+            const LABEL_NAME = 'documentation';
+            const MAX_BODY_CHARS = 60000;
+
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const dateUtc = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+            const exitCode = String(process.env.AUDIT_EXIT_CODE || '1');
+
+            const rawReport = fs.existsSync(process.env.DRIFT_REPORT_PATH)
+              ? fs.readFileSync(process.env.DRIFT_REPORT_PATH, 'utf8')
+              : '(drift report file was not created)';
+
+            const header = `## Weekly Ecosystem Drift Audit (${dateUtc})\n\nWorkflow run: ${runUrl}\n\n`;
+            const footer = '\n```\n';
+            const fenceOpen = '```text\n';
+            const maxLogChars = Math.max(1000, MAX_BODY_CHARS - header.length - fenceOpen.length - footer.length - 120);
+            const trimmedReport = rawReport.length > maxLogChars
+              ? `${rawReport.slice(0, maxLogChars)}\n\n... [truncated; see full workflow log: ${runUrl}]`
+              : rawReport;
+
+            const openIssues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'open',
+              per_page: 100,
+            });
+            const existing = openIssues.find(
+              (issue) => !issue.pull_request && issue.title === ISSUE_TITLE
+            );
+
+            if (exitCode !== '0') {
+              let useLabel = true;
+              try {
+                await github.rest.issues.createLabel({
+                  owner,
+                  repo,
+                  name: LABEL_NAME,
+                  color: '0075ca',
+                  description: 'Improvements or additions to documentation',
+                });
+              } catch (err) {
+                if (err.status !== 422) {
+                  useLabel = false;
+                }
+              }
+
+              const body = `${header}${fenceOpen}${trimmedReport}${footer}`;
+              if (existing) {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: existing.number,
+                  body,
+                });
+                core.info(`Updated open drift issue #${existing.number}.`);
+              } else {
+                const payload = {
+                  owner,
+                  repo,
+                  title: ISSUE_TITLE,
+                  body,
+                };
+                if (useLabel) {
+                  payload.labels = [LABEL_NAME];
+                }
+                const created = await github.rest.issues.create(payload);
+                core.info(`Created drift issue #${created.data.number}.`);
+              }
+              core.setFailed(`Ecosystem drift audit failed (exit_code=${exitCode}). See ${runUrl}`);
+            } else if (existing) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: existing.number,
+                body: `Clean pass on ${dateUtc} — all static portability, marker-sync, and tooling gates passed.\n\nWorkflow run: ${runUrl}\n\nClosing this drift report automatically.`,
+              });
+              await github.rest.issues.update({
+                owner,
+                repo,
+                issue_number: existing.number,
+                state: 'closed',
+              });
+              core.info(`Auto-closed drift issue #${existing.number} after clean pass.`);
+            } else {
+              core.info('Ecosystem drift audit passed cleanly; no open drift issue.');
+            }

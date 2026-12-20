@@ -122,3 +122,12 @@ See [docs/TESTING.md](docs/TESTING.md) for full test policy.
 
 - **Offline & Warning-Clean:** **Don't** make live network calls in `pytest`/`unittest` or ignore `DeprecationWarning`/`ResourceWarning`. **Do** import `conftest` (offline socket guard + Kodi 21/22 SWIG mocks), enforce non-vacuous linter scanned-file floors, run `-W default`, and maintain `2:1` negative/edge-to-happy coverage on new code.
 - **Parallel `pytest-xdist` Isolation:** **Don't** share mutable `Window(10000)` state across tests or mock `_init_cache_table` before `database.get()`. **Do** provide realistic `conftest.py` stubs, autouse cleanup of transient `kanso.*` window properties, 2-arg `getBool(k, default=False)` lambdas, and verify locally with `--workers 4` (`python3 scripts/verify_all.py --fail-below 95` in `plugin.video.kanso`).
+
+---
+
+## 10. Documentation Definition of Done (`doc-sync`)
+
+Before closing any feature sprint, structural refactor, or release tag, run [`.agents/skills/doc-sync/SKILL.md`](.agents/skills/doc-sync/SKILL.md):
+1. Run `python3 development.kanso/scripts/check_doc_triggers.py --repo <repo> --working-tree` and update affected `docs/`/`README.md` (or add `[no-doc-impact]` if none).
+2. Distill repeatable new failure modes into paired **Don't / Do** rules in `<repo>/AGENTS.md` (`<= 18,500 B`, zero volatile patch versions).
+3. Run `render_ecosystem_docs.py --check` (or `--write` if catalogs/channels changed) and pass `verify_kanso_ecosystem.py --repo <repo>`.

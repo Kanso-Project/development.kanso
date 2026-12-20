@@ -39,8 +39,10 @@ from _workspace import (  # noqa: E402
     ECOSYSTEM_REPOS,
     ROUTER_REL_PATH,
     RepoSpec,
+    read_addon_xml_meta,
     resolve_workspace_root,
 )
+from render_ecosystem_docs import sync_workspace_docs  # noqa: E402
 
 AGENTS_SOFT_BYTES = 19_500
 AGENTS_HARD_BYTES = 22_000
@@ -150,10 +152,26 @@ def _is_link_scan_target(rel_path: str) -> bool:
     return False
 
 
-def check_portability_leaks(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
-    for spec in ECOSYSTEM_REPOS:
-        if spec.is_pages_cdn or spec.name not in tracked_map:
-            continue
+def _iter_active_specs(
+    tracked_map: dict[str, set[str]],
+    active_repos: set[str] | None = None,
+) -> list[RepoSpec]:
+    return [
+        spec
+        for spec in ECOSYSTEM_REPOS
+        if not spec.is_pages_cdn
+        and spec.name in tracked_map
+        and (active_repos is None or spec.name in active_repos)
+    ]
+
+
+def check_portability_leaks(
+    workspace_root: Path,
+    tracked_map: dict[str, set[str]],
+    report: GateReport,
+    active_repos: set[str] | None = None,
+) -> None:
+    for spec in _iter_active_specs(tracked_map, active_repos):
         repo_dir = workspace_root / spec.name
         for rel in sorted(tracked_map[spec.name]):
             if not _is_leak_scan_target(rel):
@@ -173,10 +191,13 @@ def check_portability_leaks(workspace_root: Path, tracked_map: dict[str, set[str
                         )
 
 
-def check_agents_budget(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
-    for spec in ECOSYSTEM_REPOS:
-        if spec.is_pages_cdn or spec.name not in tracked_map:
-            continue
+def check_agents_budget(
+    workspace_root: Path,
+    tracked_map: dict[str, set[str]],
+    report: GateReport,
+    active_repos: set[str] | None = None,
+) -> None:
+    for spec in _iter_active_specs(tracked_map, active_repos):
         repo_dir = workspace_root / spec.name
         for fname in ("AGENTS.md", "WORKSPACE_AGENTS.md"):
             if fname not in tracked_map[spec.name]:
@@ -210,10 +231,13 @@ def _target_exists_in_tracked(cand: str, tracked: set[str]) -> bool:
     return any(item.startswith(prefix) for item in tracked)
 
 
-def check_relative_links(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
-    for spec in ECOSYSTEM_REPOS:
-        if spec.is_pages_cdn or spec.name not in tracked_map:
-            continue
+def check_relative_links(
+    workspace_root: Path,
+    tracked_map: dict[str, set[str]],
+    report: GateReport,
+    active_repos: set[str] | None = None,
+) -> None:
+    for spec in _iter_active_specs(tracked_map, active_repos):
         repo_dir = workspace_root / spec.name
         for rel in sorted(tracked_map[spec.name]):
             if not _is_link_scan_target(rel):
@@ -374,11 +398,12 @@ def extract_top_changelog_version(text: str) -> str | None:
 
 
 def check_addon_version_vs_changelog(
-    workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport
+    workspace_root: Path,
+    tracked_map: dict[str, set[str]],
+    report: GateReport,
+    active_repos: set[str] | None = None,
 ) -> None:
-    for spec in ECOSYSTEM_REPOS:
-        if spec.is_pages_cdn or spec.name not in tracked_map:
-            continue
+    for spec in _iter_active_specs(tracked_map, active_repos):
         repo_dir = workspace_root / spec.name
         xml_path = repo_dir / spec.addon_xml_rel
         if not xml_path.is_file():
@@ -386,18 +411,18 @@ def check_addon_version_vs_changelog(
                 report.failures.append(f"[XML] Missing {spec.name}/{spec.addon_xml_rel}")
             continue
         try:
-            root = ET.parse(xml_path).getroot()
+            meta = read_addon_xml_meta(repo_dir, spec.addon_xml_rel)
         except ET.ParseError as exc:
             report.failures.append(f"[XML] Malformed {spec.name}/{spec.addon_xml_rel}: {exc}")
             continue
 
-        addon_id = root.attrib.get("id", "")
+        addon_id = meta.addon_id
         if addon_id != spec.name:
             report.failures.append(
                 f"[XML] {spec.name}/{spec.addon_xml_rel} id={addon_id!r} != {spec.name!r}"
             )
 
-        raw_ver = root.attrib.get("version", "").strip()
+        raw_ver = meta.version
         if not raw_ver:
             report.failures.append(f"[XML] {spec.name}/{spec.addon_xml_rel} missing version attribute")
             continue
@@ -424,10 +449,13 @@ def check_addon_version_vs_changelog(
                 )
 
 
-def check_licenses(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
-    for spec in ECOSYSTEM_REPOS:
-        if spec.is_pages_cdn or spec.name not in tracked_map:
-            continue
+def check_licenses(
+    workspace_root: Path,
+    tracked_map: dict[str, set[str]],
+    report: GateReport,
+    active_repos: set[str] | None = None,
+) -> None:
+    for spec in _iter_active_specs(tracked_map, active_repos):
         tracked = tracked_map[spec.name]
         if "LICENSE" not in tracked and "LICENSE.txt" not in tracked:
             expected = "LICENSE.txt" if spec.has_addon_xml else "LICENSE"
@@ -474,10 +502,13 @@ def parse_skill_frontmatter(text: str) -> dict[str, str] | None:
     return data
 
 
-def check_skill_frontmatter(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
-    for spec in ECOSYSTEM_REPOS:
-        if spec.is_pages_cdn or spec.name not in tracked_map:
-            continue
+def check_skill_frontmatter(
+    workspace_root: Path,
+    tracked_map: dict[str, set[str]],
+    report: GateReport,
+    active_repos: set[str] | None = None,
+) -> None:
+    for spec in _iter_active_specs(tracked_map, active_repos):
         repo_dir = workspace_root / spec.name
         for rel in sorted(tracked_map[spec.name]):
             if not (rel.startswith(".agents/skills/") and rel.endswith("/SKILL.md")):
@@ -495,11 +526,14 @@ def check_skill_frontmatter(workspace_root: Path, tracked_map: dict[str, set[str
                 report.failures.append(f"[SKILL] {spec.name}/{rel}: frontmatter missing non-empty 'description'")
 
 
-def check_text_file_hygiene(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
+def check_text_file_hygiene(
+    workspace_root: Path,
+    tracked_map: dict[str, set[str]],
+    report: GateReport,
+    active_repos: set[str] | None = None,
+) -> None:
     """Stateless check on ALL tracked changelog.txt, CHANGELOG.md, LICENSE, LICENSE.txt."""
-    for spec in ECOSYSTEM_REPOS:
-        if spec.is_pages_cdn or spec.name not in tracked_map:
-            continue
+    for spec in _iter_active_specs(tracked_map, active_repos):
         repo_dir = workspace_root / spec.name
         for mode, rel in git_tracked_modes(repo_dir):
             if os.path.basename(rel) not in _HYGIENE_BASENAMES:
@@ -563,12 +597,15 @@ def check_root_router_wiring(workspace_root: Path, report: GateReport) -> None:
     )
 
 
-def audit_strings_po(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> dict[str, dict]:
+def audit_strings_po(
+    workspace_root: Path,
+    tracked_map: dict[str, set[str]],
+    report: GateReport,
+    active_repos: set[str] | None = None,
+) -> dict[str, dict]:
     """Count active msgctxt '#NNNNN' entries per repo (ignoring msgid '' headers and #~ obsoletes)."""
     summary: dict[str, dict] = {}
-    for spec in ECOSYSTEM_REPOS:
-        if spec.is_pages_cdn or spec.name not in tracked_map:
-            continue
+    for spec in _iter_active_specs(tracked_map, active_repos):
         repo_dir = workspace_root / spec.name
         po_files = [
             rel
@@ -618,13 +655,18 @@ def audit_strings_po(workspace_root: Path, tracked_map: dict[str, set[str]], rep
     return summary
 
 
-def run_kodi_addon_checker(workspace_root: Path, tracked_map: dict[str, set[str]], report: GateReport) -> None:
+def run_kodi_addon_checker(
+    workspace_root: Path,
+    tracked_map: dict[str, set[str]],
+    report: GateReport,
+    active_repos: set[str] | None = None,
+) -> None:
     checker = shutil.which("kodi-addon-checker")
     if not checker:
         report.infos.append("[CHECKER] kodi-addon-checker not installed (advisory skipped)")
         return
-    for spec in ECOSYSTEM_REPOS:
-        if not spec.has_addon_xml or spec.name not in tracked_map:
+    for spec in _iter_active_specs(tracked_map, active_repos):
+        if not spec.has_addon_xml:
             continue
         target = (
             workspace_root / spec.name / "repo" / "repository.kanso"
@@ -638,7 +680,31 @@ def run_kodi_addon_checker(workspace_root: Path, tracked_map: dict[str, set[str]
             report.infos.append(f"[CHECKER] {spec.name}: pass")
 
 
-def run_static_gates(workspace_root: Path) -> GateReport:
+def check_rendered_ecosystem_docs(
+    workspace_root: Path,
+    tracked_map: dict[str, set[str]],
+    report: GateReport,
+) -> None:
+    """Verify marker-generated catalog & channel tables match live metadata."""
+    dev_readme = workspace_root / "development.kanso" / "README.md"
+    dev_router = workspace_root / "development.kanso" / "WORKSPACE_AGENTS.md"
+    if not (dev_readme.is_file() and dev_router.is_file()):
+        report.infos.append("[SKIP] check_rendered_ecosystem_docs (development.kanso target docs absent)")
+        return
+    if "<!-- ECOSYSTEM-CATALOG:START -->" not in dev_readme.read_text(encoding="utf-8", errors="replace"):
+        report.infos.append("[SKIP] check_rendered_ecosystem_docs (target docs have no generated marker blocks)")
+        return
+    ok, messages = sync_workspace_docs(workspace_root, check_only=True)
+    if not ok:
+        for msg in messages:
+            if msg.startswith(("[FAIL]", "[DRIFT]")):
+                first_line = msg.splitlines()[0]
+                report.failures.append(f"[DOC-SYNC] {first_line}")
+    else:
+        report.infos.append("[DOC-SYNC] All marker-generated ecosystem doc blocks are in sync.")
+
+
+def run_static_gates(workspace_root: Path, repo_filter: set[str] | None = None) -> GateReport:
     report = GateReport()
     tracked_map: dict[str, set[str]] = {}
     for spec in ECOSYSTEM_REPOS:
@@ -648,18 +714,51 @@ def run_static_gates(workspace_root: Path) -> GateReport:
         if (repo_dir / ".git").exists():
             tracked_map[spec.name] = set(git_tracked_files(repo_dir))
 
-    check_portability_leaks(workspace_root, tracked_map, report)
-    check_agents_budget(workspace_root, tracked_map, report)
-    check_relative_links(workspace_root, tracked_map, report)
-    check_channel_matrix(workspace_root, tracked_map, report)
-    check_addon_version_vs_changelog(workspace_root, tracked_map, report)
-    check_licenses(workspace_root, tracked_map, report)
-    check_skill_frontmatter(workspace_root, tracked_map, report)
-    check_text_file_hygiene(workspace_root, tracked_map, report)
-    check_zip_exclusion_parity(workspace_root, tracked_map, report)
-    check_root_router_wiring(workspace_root, report)
-    audit_strings_po(workspace_root, tracked_map, report)
-    run_kodi_addon_checker(workspace_root, tracked_map, report)
+    active_repos: set[str] | None = None
+    if repo_filter is not None:
+        active_repos = set(repo_filter)
+        for missing in sorted(active_repos - set(tracked_map.keys())):
+            report.failures.append(f"[REPO] Requested --repo {missing!r} is not a Git checkout under workspace root")
+
+    check_portability_leaks(workspace_root, tracked_map, report, active_repos=active_repos)
+    check_agents_budget(workspace_root, tracked_map, report, active_repos=active_repos)
+    check_relative_links(workspace_root, tracked_map, report, active_repos=active_repos)
+    check_addon_version_vs_changelog(workspace_root, tracked_map, report, active_repos=active_repos)
+    check_licenses(workspace_root, tracked_map, report, active_repos=active_repos)
+    check_skill_frontmatter(workspace_root, tracked_map, report, active_repos=active_repos)
+    check_text_file_hygiene(workspace_root, tracked_map, report, active_repos=active_repos)
+
+    gov_repos = {"development.kanso", ".github", "repository.kanso"}
+    addon_repos = {s.name for s in ECOSYSTEM_REPOS if s.has_addon_xml}
+
+    if active_repos is None:
+        check_channel_matrix(workspace_root, tracked_map, report)
+        check_rendered_ecosystem_docs(workspace_root, tracked_map, report)
+        check_zip_exclusion_parity(workspace_root, tracked_map, report)
+        check_root_router_wiring(workspace_root, report)
+    else:
+        if (active_repos & gov_repos) and "repository.kanso" in tracked_map:
+            check_channel_matrix(workspace_root, tracked_map, report)
+        else:
+            report.infos.append("[SKIP] check_channel_matrix (cross-repo check skipped in --repo scope)")
+
+        if (active_repos & gov_repos) and "development.kanso" in tracked_map and addon_repos.issubset(tracked_map):
+            check_rendered_ecosystem_docs(workspace_root, tracked_map, report)
+        else:
+            report.infos.append("[SKIP] check_rendered_ecosystem_docs (cross-repo check skipped in --repo scope)")
+
+        if ".github" in active_repos and ".github" in tracked_map:
+            check_zip_exclusion_parity(workspace_root, tracked_map, report)
+        else:
+            report.infos.append("[SKIP] check_zip_exclusion_parity (cross-repo check skipped in --repo scope)")
+
+        if "development.kanso" in active_repos and (workspace_root / ROUTER_REL_PATH).is_file():
+            check_root_router_wiring(workspace_root, report)
+        else:
+            report.infos.append("[SKIP] check_root_router_wiring (workspace-root check skipped in --repo scope)")
+
+    audit_strings_po(workspace_root, tracked_map, report, active_repos=active_repos)
+    run_kodi_addon_checker(workspace_root, tracked_map, report, active_repos=active_repos)
     return report
 
 
@@ -704,6 +803,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Kanso-Project ecosystem verification & portability gate.")
     parser.add_argument("--workspace-dir", default=None, help="Explicit workspace root containing development.kanso/.")
     parser.add_argument(
+        "--repo",
+        action="append",
+        default=[],
+        help="Scope static and test gates to one or more specific Kanso-Project repositories (repeatable).",
+    )
+    parser.add_argument(
         "--checks-only",
         action="store_true",
         help="Run static portability, link, channel, changelog, license, skill, and hygiene gates without per-repo test suites.",
@@ -724,10 +829,22 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"[FAIL] {exc}\n")
         return 1
 
+    repo_filter: set[str] | None = None
+    if args.repo:
+        invalid = [
+            name
+            for name in args.repo
+            if name not in ECOSYSTEM_REPO_MAP or ECOSYSTEM_REPO_MAP[name].is_pages_cdn
+        ]
+        if invalid:
+            sys.stderr.write(f"[FAIL] Unknown or non-editable --repo value(s): {', '.join(invalid)}\n")
+            return 1
+        repo_filter = set(args.repo)
+
     failed = False
 
     if not args.tests_only:
-        report = run_static_gates(workspace_root)
+        report = run_static_gates(workspace_root, repo_filter=repo_filter)
         for info in report.infos:
             sys.stdout.write(f"{info}\n")
         sys.stdout.write(f"[INFO] Inline portability-lint pragmas used: {report.pragma_count}\n")
@@ -742,6 +859,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.checks_only:
         ordered = sorted(ECOSYSTEM_REPOS, key=lambda s: s.verify_order)
+        if repo_filter is not None:
+            ordered = [s for s in ordered if s.name in repo_filter]
         failed_repos: list[str] = []
         for spec in ordered:
             if not verify_repository_tests(workspace_root, spec):

@@ -38,7 +38,12 @@ Run from `<workspace-root>/`:
 
 ---
 
-## 3. Automated Dependency & DB Pipelines
+## 3. Automated Dependency, DB & Continuous Doc-Sync Pipelines
 
 - **Dependabot:** Every repo includes `.github/dependabot.yml` for GitHub Actions updates + auto-merge for minor/patch action bumps.
 - **`database.anime.kanso`:** Runs daily at `06:00 UTC` via `.github/workflows/update-mappings.yml` to harvest all 14 sources, correlate/validate `anime_mappings.db` + `anime_metadata.db`, publish to `latest` + dated release tags, and refresh `README.md` metrics automatically.
+- **Continuous Documentation & Alignment Sync:**
+  - **Marker-Driven Tables:** `development.kanso/scripts/render_ecosystem_docs.py` (`--write` / `--check`) renders `<!-- ECOSYSTEM-CATALOG:START/END -->` and `<!-- CHANNEL-MATRIX:START/END -->` blocks across `development.kanso/README.md`, `development.kanso/WORKSPACE_AGENTS.md`, and `.github/profile/README.md`, enforced by `verify_kanso_ecosystem.py`.
+  - **Per-Repo PR / Push Hook:** `.github/workflows/reusable-kodi-test.yml` runs `verify_kanso_ecosystem.py --checks-only --repo <addon_id>` and advisory `check_doc_triggers.py` on Python `3.12` (opt-out via `run_doc_checks: false`).
+  - **Pre-Tag Release Gate:** `kanso_release.py` executes `run_doc_preflight()` (`verify_kanso_ecosystem.py --checks-only --repo <target>` + `render_ecosystem_docs.py --check`) prior to any version/tag mutation (emergency bypass `--skip-doc-check`).
+  - **Weekly Drift Audit:** `development.kanso/.github/workflows/ecosystem-drift.yml` runs every Monday at `07:00 UTC` (and via `workflow_dispatch`), shallow-cloning all public sibling repos via `setup_workspace.py --clone-all --shallow`, running `--checks-only` + `render_ecosystem_docs.py --check` + `pytest`, and automatically opening/updating or closing the `Ecosystem Documentation & Alignment Drift Report` issue.

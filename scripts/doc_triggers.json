@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "bypass_token": "[no-doc-impact]",
+  "rules": [
+    {
+      "id": "addon-manifest",
+      "patterns": ["addon.xml", "repo/*/addon.xml"],
+      "docs": ["AGENTS.md", "docs/TRANSITIVE_IMPORT_MATRIX.md"]
+    },
+    {
+      "id": "settings-schema",
+      "patterns": ["resources/settings.xml"],
+      "docs": ["docs/CONFIGURATION_GUIDE.md", "docs/DATA_MODELS_AND_STATE.md"]
+    },
+    {
+      "id": "plugin-routes",
+      "patterns": ["resources/lib/routes/**", "resources/lib/Main.py"],
+      "docs": ["docs/ROUTING_AND_UI_MAP.md"]
+    },
+    {
+      "id": "scraper-providers",
+      "patterns": [
+        "resources/lib/pages/**",
+        "lib/kanso/sources*/**",
+        "lib/kanso/providers/**"
+      ],
+      "docs": ["README.md", "AGENTS.md", "docs/INTEGRATIONS.md"]
+    },
+    {
+      "id": "database-sync",
+      "patterns": ["resources/lib/ui/database_sync.py"],
+      "docs": ["docs/DATA_MODELS_AND_STATE.md"]
+    },
+    {
+      "id": "kanso-service-leaves",
+      "patterns": ["resources/lib/kanso_service/**"],
+      "docs": ["AGENTS.md", "docs/README.md"]
+    },
+    {
+      "id": "metadata-scraper",
+      "patterns": ["python/lib/kanso_scraper/**"],
+      "docs": ["AGENTS.md", "README.md", "docs/README.md"]
+    },
+    {
+      "id": "database-pipeline",
+      "patterns": ["scripts/harvest_services.py", "scripts/correlate_mappings.py"],
+      "docs": ["AGENTS.md", "README.md", "docs/README.md"]
+    },
+    {
+      "id": "service-entrypoint",
+      "patterns": ["service.py"],
+      "docs": ["AGENTS.md", "docs/README.md"]
+    },
+    {
+      "id": "workspace-registry",
+      "patterns": ["scripts/_workspace.py"],
+      "docs": ["scripts/SCRIPTS.md", "WORKSPACE_AGENTS.md", "README.md"]
+    },
+    {
+      "id": "agent-skills",
+      "patterns": [".agents/skills/**"],
+      "docs": ["AGENTS.md", "docs/README.md"]
+    },
+    {
+      "id": "kodi-skins",
+      "patterns": ["resources/skins/**"],
+      "docs": ["docs/ROUTING_AND_UI_MAP.md", "docs/KODI_SWIG_AND_UI_STANDARDS.md"]
+    },
+    {
+      "id": "localization-strings",
+      "patterns": ["resources/language/**/strings.po"],
+      "docs": ["docs/CONFIGURATION_GUIDE.md", "AGENTS.md"]
+    },
+    {
+      "id": "channel-gitmodules",
+      "patterns": [".gitmodules"],
+      "docs": ["README.md", "AGENTS.md"]
+    },
+    {
+      "id": "workspace-scripts",
+      "patterns": ["scripts/*.py"],
+      "docs": ["scripts/SCRIPTS.md", "docs/AUTOMATION.md"]
+    },
+    {
+      "id": "ci-workflows",
+      "patterns": [".github/workflows/*.yml", ".github/workflows/*.yaml"],
+      "docs": ["docs/AUTOMATION.md"]
+    }
+  ]
+}

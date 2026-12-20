@@ -398,5 +398,105 @@ class TestChannelMatrixSkillsLicensesAndStrings(unittest.TestCase):
             self.assertEqual(rep_ok.warnings, [])
 
 
+class TestRepoScopingDocSyncAndWorkflowYaml(unittest.TestCase):
+    def test_single_repo_scoping_isolates_target_resolves_symlink_and_logs_skips(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            ws = base / "ws"
+            ws.mkdir()
+            dev = ws / "development.kanso"
+            _init_git_repo(
+                dev,
+                {
+                    "LICENSE": "GPL-3.0-or-later\n",
+                    "AGENTS.md": "# Master Rules\n",
+                },
+            )
+            # Create service.kanso OUTSIDE ws and symlink it into ws (mirrors GitHub Actions reusable CI)
+            external_svc = base / "github_workspace_checkout"
+            _init_git_repo(
+                external_svc,
+                {
+                    "LICENSE.txt": "GPL-3.0-or-later\n",
+                    "addon.xml": '<addon id="service.kanso" version="1.3.5"><extension point="xbmc.service"/></addon>\n',
+                    "changelog.txt": "Changelog v1.3.5 (2026-12-19):\n- Sync\n",
+                    "AGENTS.md": "# Service Rules\n\nFollow [master](../development.kanso/AGENTS.md).\n",
+                },
+            )
+            os.symlink(external_svc, ws / "service.kanso")
+
+            # Unrelated sibling repo with an intentional portability leak must NOT break --repo service.kanso
+            bad_ip = "10." + "13.0.16"
+            _init_git_repo(
+                ws / "context.kanso",
+                {
+                    "LICENSE.txt": "GPL\n",
+                    "README.md": f"host: {bad_ip}\n",
+                },
+            )
+
+            report = vke.run_static_gates(ws, repo_filter={"service.kanso"})
+            self.assertEqual(report.failures, [], report.failures)
+            joined_infos = "\n".join(report.infos)
+            self.assertIn("[SKIP] check_channel_matrix", joined_infos)
+            self.assertIn("[SKIP] check_rendered_ecosystem_docs", joined_infos)
+            self.assertIn("[SKIP] check_zip_exclusion_parity", joined_infos)
+            self.assertIn("[SKIP] check_root_router_wiring", joined_infos)
+
+            # CLI --repo passes for clean symlinked target and fails for unknown repo
+            self.assertEqual(vke.main(["--workspace-dir", str(ws), "--checks-only", "--repo", "service.kanso"]), 0)
+            self.assertEqual(vke.main(["--workspace-dir", str(ws), "--checks-only", "--repo", "does.not.exist"]), 1)
+
+    def test_rendered_ecosystem_docs_gate_detects_stale_markers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            dev = ws / "development.kanso"
+            _init_git_repo(
+                dev,
+                {
+                    "LICENSE": "GPL\n",
+                    "README.md": "<!-- ECOSYSTEM-CATALOG:START -->\nstale\n<!-- ECOSYSTEM-CATALOG:END -->\n",
+                    "WORKSPACE_AGENTS.md": "<!-- CHANNEL-MATRIX:START -->\nstale\n<!-- CHANNEL-MATRIX:END -->\n",
+                },
+            )
+            tracked = {"development.kanso": set(vke.git_tracked_files(dev))}
+            report = vke.GateReport()
+            vke.check_rendered_ecosystem_docs(ws, tracked, report)
+            self.assertEqual(len(report.failures), 2, report.failures)
+            self.assertTrue(all("[DOC-SYNC]" in f for f in report.failures))
+
+    def test_live_doc_sync_skill_frontmatter_and_workflow_yaml_valid(self):
+        import yaml
+
+        dev_root = Path(__file__).resolve().parent.parent
+        skill_path = dev_root / ".agents" / "skills" / "doc-sync" / "SKILL.md"
+        self.assertTrue(skill_path.is_file(), "doc-sync/SKILL.md missing")
+        fm = vke.parse_skill_frontmatter(skill_path.read_text(encoding="utf-8"))
+        self.assertIsNotNone(fm)
+        self.assertEqual(fm.get("name"), "doc-sync")
+        self.assertGreaterEqual(len(fm.get("description", "")), 25)
+
+        drift_wf = dev_root / ".github" / "workflows" / "ecosystem-drift.yml"
+        self.assertTrue(drift_wf.is_file(), "ecosystem-drift.yml missing")
+        parsed_drift = yaml.safe_load(drift_wf.read_text(encoding="utf-8"))
+        self.assertIsInstance(parsed_drift, dict)
+        audit_steps = parsed_drift["jobs"]["audit"]["steps"]
+        audit_step = next(s for s in audit_steps if s.get("id") == "audit")
+        self.assertIn("set +e", audit_step["run"])
+        self.assertIn("audit_ran=true", audit_step["run"])
+        report_step = audit_steps[-1]
+        self.assertEqual(report_step["env"]["DRIFT_REPORT_PATH"], "${{ runner.temp }}/drift_report.txt")
+
+        reusable_wf = dev_root.parent / ".github" / ".github" / "workflows" / "reusable-kodi-test.yml"
+        if reusable_wf.is_file():
+            parsed_reusable = yaml.safe_load(reusable_wf.read_text(encoding="utf-8"))
+            self.assertIsInstance(parsed_reusable, dict)
+            steps = parsed_reusable["jobs"]["verify"]["steps"]
+            doc_step = next(s for s in steps if "Portability" in s.get("name", ""))
+            # Ensure zero ${{ ... }} expression interpolation inside the new step's shell run block
+            self.assertNotIn("${{", doc_step["run"])
+            self.assertIn("PR_BODY", doc_step["env"])
+
+
 if __name__ == "__main__":
     unittest.main()

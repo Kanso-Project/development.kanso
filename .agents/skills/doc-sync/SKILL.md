@@ -1,0 +1,51 @@
+---
+name: doc-sync
+description: "Use at the end of any feature sprint, refactor, bugfix affecting public behavior/settings/routes, or before tagging a release to synchronize AGENTS.md, docs/, README.md, and SKILL.md against git diff."
+---
+
+# Kanso-Project Continuous Documentation & `AGENTS.md` Sync (`doc-sync`)
+
+Run this close-out workflow from `<workspace-root>/` before committing or tagging any structural change across a Kanso-Project repository.
+
+## 1. Detect Affected Documentation from Live Diff
+
+```bash
+python3 development.kanso/scripts/check_doc_triggers.py --repo <repo> --working-tree
+```
+
+- Inspect every `[TRIGGER:<rule>]` entry and its `[UNTOUCHED]` mapped docs.
+- If a structural code edit genuinely has zero documentation impact (e.g., internal variable rename), include `[no-doc-impact]` in the commit message or PR body so `--mode strict` bypasses explicitly.
+
+## 2. Synchronize `docs/` and `README.md`
+
+- Update every affected section in `<repo>/docs/` and `<repo>/README.md` so architecture, routes, settings, providers, and automation workflows match the live code.
+- **Don't** hand-edit inside generated marker blocks (`<!-- ECOSYSTEM-CATALOG:START/END -->`, `<!-- CHANNEL-MATRIX:START/END -->`, `<!-- PIPELINE-METRICS:START/END -->`).
+- **Do** keep all links relative inside a repo (or canonical `https://github.com/Kanso-Project/<repo>` URLs across repos) and keep zero local workstation paths or RFC 1918 LAN IPs.
+
+## 3. Distill Invariants into `<repo>/AGENTS.md`
+
+- **Do** distill any newly discovered repeatable failure mode, Kodi SWIG rule, or CI pitfall into a single paired **Don't / Do** rule in `<repo>/AGENTS.md`.
+- **Don't** put volatile patch version numbers, raw test/file counts, or prose tutorials in `AGENTS.md`.
+- Prune or demote superseded detail into `<repo>/docs/` and keep `AGENTS.md <= 18,500 B` (soft cap `19,500 B`, hard cap `22,000 B`).
+
+## 4. Regenerate Marker-Managed Ecosystem Tables (When Applicable)
+
+If repository catalogs, channels (`.gitmodules`), or `addon.xml` extension points changed:
+
+```bash
+python3 development.kanso/scripts/render_ecosystem_docs.py --write
+python3 development.kanso/scripts/render_ecosystem_docs.py --check
+```
+
+## 5. Run Repo & Ecosystem Verification Gates
+
+```bash
+# Single-repo portability, link, size, changelog, license, skill, hygiene & test gate
+python3 development.kanso/scripts/verify_kanso_ecosystem.py --repo <repo>
+
+# For plugin.video.kanso, also run the coverage & E2E gates
+python3 scripts/verify_all.py --fail-below 95 --workers 4
+```
+
+- Ensure any new or edited `changelog.txt`, `CHANGELOG.md`, `LICENSE`, `LICENSE.txt`, or `SKILL.md` uses UNIX LF line endings, no UTF-8 BOM, and `0644` permissions.
+- Confirm `.agents/skills/*/SKILL.md` keeps single-line `name` and `description` YAML frontmatter scalars.
