@@ -1,0 +1,242 @@
+name: Manual Release & Version Roll Orchestrator
+
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: 'auto-unreleased, single repo, or comma-separated repos (e.g. plugin.video.kanso,service.kanso.gatecrasher)'
+        type: string
+        required: true
+        default: 'auto-unreleased'
+      bump:
+        description: 'Semantic version bump'
+        type: choice
+        required: false
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+      explicit_version:
+        description: 'Optional explicit X.Y.Z version (single target only)'
+        type: string
+        required: false
+        default: ''
+      title:
+        description: 'Short release summary banner (<=32 chars recommended)'
+        type: string
+        required: false
+        default: ''
+      message:
+        description: 'Semicolon-separated highlights (leave blank to auto-summarize from commits)'
+        type: string
+        required: false
+        default: ''
+      include_docs_only:
+        description: 'When targets=auto-unreleased, also release repos with only docs/CI commits'
+        type: boolean
+        required: false
+        default: false
+      skip_tests:
+        description: 'Skip pre-flight unit tests (emergency only)'
+        type: boolean
+        required: false
+        default: false
+      skip_doc_check:
+        description: 'Skip pre-tag doc/portability gate (emergency only)'
+        type: boolean
+        required: false
+        default: false
+      dry_run:
+        description: 'Dry-run preview only (no commits, tags, or pushes when true)'
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kanso-manual-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Plan / Execute Ecosystem Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout development.kanso
+        uses: actions/checkout@v6
+        with:
+          path: workspace/development.kanso
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js 22 (for gatecrasher-webext syntax check)
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Install Base QA Dependencies
+        run: pip install --disable-pip-version-check pytest ruff pyyaml
+
+      - name: Clone Workspace Repositories & Resolve Targets
+        id: plan
+        env:
+          GH_TOKEN: ${{ secrets.KANSO_REPO_TOKEN }}
+          RAW_TARGETS: ${{ inputs.targets }}
+          INCLUDE_DOCS_ONLY: ${{ inputs.include_docs_only }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::error::KANSO_REPO_TOKEN org secret is required to clone/release across repos."
+            exit 1
+          fi
+          gh auth setup-git
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          python3 workspace/development.kanso/scripts/setup_workspace.py --clone-all --shallow
+          for d in workspace/*; do
+            [ -d "$d/.git" ] || continue
+            name="$(basename "$d")"
+            if [ "$name" = "development.kanso" ] || [ "$name" = "kanso-project.github.io" ]; then
+              continue
+            fi
+            git -C "$d" fetch --tags --depth=50 origin main >/dev/null 2>&1 || true
+          done
+
+          RESOLVED=""
+          if [ "$RAW_TARGETS" = "auto-unreleased" ]; then
+            EXTRA=()
+            if [ "$INCLUDE_DOCS_ONLY" = "true" ]; then
+              EXTRA+=(--include-docs-only)
+            fi
+            RESOLVED="$(python3 workspace/development.kanso/scripts/kanso_dashboard.py \
+              --workspace-dir workspace \
+              "${EXTRA[@]}" \
+              --unreleased-targets)"
+          else
+            RESOLVED="$(printf '%s' "$RAW_TARGETS" | tr -d ' ')"
+          fi
+
+          ADDON_TARGETS=()
+          HAS_WEBEXT="false"
+          if [ -n "$RESOLVED" ]; then
+            IFS=',' read -r -a PARTS <<< "$RESOLVED"
+            for item in "${PARTS[@]}"; do
+              [ -n "$item" ] || continue
+              if [ "$item" = "gatecrasher-webext" ]; then
+                HAS_WEBEXT="true"
+              else
+                ADDON_TARGETS+=("$item")
+              fi
+              repo_dir="workspace/$item"
+              if [ ! -d "$repo_dir/.git" ]; then
+                echo "::error::Unknown or missing target repository: $item"
+                exit 1
+              fi
+              # Ensure full history + channel branches for safe merge/tag release
+              git -C "$repo_dir" fetch --unshallow --tags origin >/dev/null 2>&1 || git -C "$repo_dir" fetch --tags origin >/dev/null 2>&1 || true
+              for ch in omega piers; do
+                if git -C "$repo_dir" ls-remote --exit-code --heads origin "$ch" >/dev/null 2>&1; then
+                  git -C "$repo_dir" fetch origin "$ch:$ch" >/dev/null 2>&1 || true
+                fi
+              done
+            done
+          fi
+
+          ADDON_CSV="$(IFS=','; echo "${ADDON_TARGETS[*]-}")"
+          echo "resolved=$RESOLVED" >> "$GITHUB_OUTPUT"
+          echo "addons=$ADDON_CSV" >> "$GITHUB_OUTPUT"
+          echo "has_webext=$HAS_WEBEXT" >> "$GITHUB_OUTPUT"
+          echo "Resolved targets: ${RESOLVED:-<none>} (addons=${ADDON_CSV:-<none>}, webext=$HAS_WEBEXT)"
+
+      - name: Install plugin.video.kanso Test Dependencies (when targeted)
+        if: contains(steps.plan.outputs.addons, 'plugin.video.kanso')
+        run: |
+          if [ -f workspace/plugin.video.kanso/requirements-dev.txt ]; then
+            pip install --disable-pip-version-check -r workspace/plugin.video.kanso/requirements-dev.txt
+          fi
+
+      - name: Run Release Orchestrator (Kodi Add-ons & WebExt)
+        env:
+          GH_TOKEN: ${{ secrets.KANSO_REPO_TOKEN }}
+          KANSO_WORKSPACE_DIR: ${{ github.workspace }}/workspace
+          RESOLVED: ${{ steps.plan.outputs.resolved }}
+          ADDON_CSV: ${{ steps.plan.outputs.addons }}
+          HAS_WEBEXT: ${{ steps.plan.outputs.has_webext }}
+          BUMP: ${{ inputs.bump }}
+          EXPLICIT_VERSION: ${{ inputs.explicit_version }}
+          TITLE: ${{ inputs.title }}
+          MESSAGE: ${{ inputs.message }}
+          SKIP_TESTS: ${{ inputs.skip_tests }}
+          SKIP_DOC_CHECK: ${{ inputs.skip_doc_check }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          SUMMARY_MD="$RUNNER_TEMP/release_summary.md"
+          {
+            echo "## Manual Release & Version Roll Orchestrator"
+            echo ""
+            echo "- **Mode:** \`$([ "$DRY_RUN" = "true" ] && echo "DRY RUN" || echo "LIVE RELEASE")\`"
+            echo "- **Bump:** \`$BUMP\`"
+            echo "- **Targets:** \`${RESOLVED:-none}\`"
+            echo ""
+          } > "$SUMMARY_MD"
+
+          if [ -z "$RESOLVED" ]; then
+            echo "No unreleased release candidates detected — nothing to roll." >> "$SUMMARY_MD"
+            cat "$SUMMARY_MD" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Auto-summarize highlights from unreleased commit subjects when message is blank
+          AUTO_MSG="$MESSAGE"
+          if [ -z "$AUTO_MSG" ]; then
+            AUTO_MSG="$(python3 - << 'PY'
+          import os, pathlib, sys
+          sys.path.insert(0, os.path.join(os.environ["KANSO_WORKSPACE_DIR"], "development.kanso", "scripts"))
+          import kanso_dashboard as kd
+          ws = pathlib.Path(os.environ["KANSO_WORKSPACE_DIR"])
+          items = [x for x in os.environ["RESOLVED"].split(",") if x]
+          bullets = []
+          for name in items:
+              info = kd.classify_unreleased_commits(ws / name, include_docs_only=True)
+              for subj in info["subjects"][:5]:
+                  if subj not in bullets:
+                      bullets.append(subj)
+          print(";".join(bullets[:8]) if bullets else "Maintenance release")
+          PY
+          )"
+          fi
+
+          COMMON_FLAGS=(--bump "$BUMP")
+          if [ -n "$TITLE" ]; then COMMON_FLAGS+=(--title "$TITLE"); fi
+          if [ "$SKIP_TESTS" = "true" ]; then COMMON_FLAGS+=(--skip-tests); fi
+          if [ "$DRY_RUN" = "true" ]; then COMMON_FLAGS+=(--dry-run); fi
+          if [ -n "$EXPLICIT_VERSION" ]; then COMMON_FLAGS+=(--version "$EXPLICIT_VERSION"); fi
+
+          if [ -n "$ADDON_CSV" ]; then
+            IFS=',' read -r -a ADDONS <<< "$ADDON_CSV"
+            ADDON_FLAGS=("${COMMON_FLAGS[@]}" -m "$AUTO_MSG")
+            if [ "$SKIP_DOC_CHECK" = "true" ]; then ADDON_FLAGS+=(--skip-doc-check); fi
+            echo "### Kodi Add-ons (\`$ADDON_CSV\`)" >> "$SUMMARY_MD"
+            echo '```text' >> "$SUMMARY_MD"
+            python3 workspace/development.kanso/scripts/kanso_release.py "${ADDONS[@]}" "${ADDON_FLAGS[@]}" 2>&1 | tee -a "$SUMMARY_MD"
+            echo '```' >> "$SUMMARY_MD"
+          fi
+
+          if [ "$HAS_WEBEXT" = "true" ]; then
+            echo "### WebExtension (\`gatecrasher-webext\`)" >> "$SUMMARY_MD"
+            echo '```text' >> "$SUMMARY_MD"
+            python3 workspace/development.kanso/scripts/release_webext.py --workspace-dir workspace "${COMMON_FLAGS[@]}" 2>&1 | tee -a "$SUMMARY_MD"
+            echo '```' >> "$SUMMARY_MD"
+          fi
+
+          cat "$SUMMARY_MD" >> "$GITHUB_STEP_SUMMARY"

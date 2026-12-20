@@ -49,3 +49,15 @@ Run from `<workspace-root>/`:
   - **Per-Repo PR / Push Hook:** `.github/workflows/reusable-kodi-test.yml` runs `verify_kanso_ecosystem.py --checks-only --repo <addon_id>` and advisory `check_doc_triggers.py` on Python `3.12` (opt-out via `run_doc_checks: false`).
   - **Pre-Tag Release Gate:** `kanso_release.py` executes `run_doc_preflight()` (`verify_kanso_ecosystem.py --checks-only --repo <target>` + `render_ecosystem_docs.py --check`) prior to any version/tag mutation (emergency bypass `--skip-doc-check`).
   - **Weekly Drift Audit:** `development.kanso/.github/workflows/ecosystem-drift.yml` runs every Monday at `07:00 UTC` (and via `workflow_dispatch`), shallow-cloning all public sibling repos via `setup_workspace.py --clone-all --shallow`, running `--checks-only` + `render_ecosystem_docs.py --check` + `pytest`, and automatically opening/updating or closing the `Ecosystem Documentation & Alignment Drift Report` issue.
+
+---
+
+## 4. Centralized Actions Control Plane (`development.kanso`)
+
+All routine monitoring, manual test/workflow triggers, and version rolls can be operated from **`development.kanso` → Actions** (authenticated across sibling repos via the org-level `KANSO_REPO_TOKEN` secret and `gh auth setup-git`; zero tokens in URLs and `env:`-only expressions throughout):
+
+| Workflow | Trigger | Purpose & Key Inputs |
+| :--- | :--- | :--- |
+| **`ecosystem-dashboard.yml`** (*Ecosystem Health & Release Monitor*) | `cron: '0 */6 * * *'` + `workflow_dispatch` | Runs `scripts/kanso_dashboard.py --cdn --ci --issues --hygiene` across all 17 repos, publishes a full matrix to `$GITHUB_STEP_SUMMARY`, and updates a single pinned **`Kanso Ecosystem Status Dashboard`** issue in-place (`update_issue`, `fail_on_drift`, `include_docs_only`). |
+| **`dispatch-workflows.yml`** (*Manual Workflow Trigger Hub*) | `workflow_dispatch` | One-stop trigger for `run-ci-single`, `run-ci-all` (all 13 CI repos now expose `workflow_dispatch:`), `run-doc-sync-check`, `run-drift-audit`, `run-dashboard`, `rebuild-anime-db` (`db_full_seed`), `sync-repo-pages` (`repo_channel`, `repo_sync_remote`), `run-megacloud-autobuild`, and `sync-github-org` (`sync_security`, `dry_run: true` default), with optional `wait_for_completion`. |
+| **`manual-release.yml`** (*Manual Release & Version Roll Orchestrator*) | `workflow_dispatch` | Rolls versions from `main` via `scripts/kanso_release.py` (Kodi add-ons, dependency-ordered + single batched `repository.kanso` publish) and `scripts/release_webext.py` (`gatecrasher-webext`). Supports `targets=auto-unreleased` (skips docs/CI-only commits unless `include_docs_only: true`), `bump` / `explicit_version`, auto-generated commit highlights when `message` is blank, and defaults safely to **`dry_run: true`**. |

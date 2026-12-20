@@ -1,0 +1,263 @@
+name: Manual Workflow Trigger Hub
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Operation to execute or dispatch across Kanso-Project'
+        type: choice
+        required: true
+        default: run-doc-sync-check
+        options:
+          - run-ci-single
+          - run-ci-all
+          - run-doc-sync-check
+          - run-drift-audit
+          - run-dashboard
+          - rebuild-anime-db
+          - sync-repo-pages
+          - run-megacloud-autobuild
+          - sync-github-org
+      target_repo:
+        description: 'Target repo (used when action = run-ci-single)'
+        type: choice
+        required: false
+        default: service.kanso.gatecrasher
+        options:
+          - plugin.video.kanso
+          - plugin.autowidget.kanso
+          - service.kanso
+          - service.scraper.kanso
+          - context.kanso
+          - service.subtitles.kanso
+          - metadata.anime.kanso
+          - service.kanso.megacloud
+          - service.kanso.gatecrasher
+          - gatecrasher-webext
+          - repository.kanso
+          - resource.images.studios.kanso.coloured
+          - resource.images.studios.kanso.white
+      ref:
+        description: 'Git branch/ref to dispatch against'
+        type: string
+        required: false
+        default: 'main'
+      exclude_repos:
+        description: 'Comma-separated repos to skip (used when action = run-ci-all)'
+        type: string
+        required: false
+        default: ''
+      db_full_seed:
+        description: 'Enable full_seed (used when action = rebuild-anime-db)'
+        type: boolean
+        required: false
+        default: false
+      repo_channel:
+        description: 'Channel (used when action = sync-repo-pages)'
+        type: choice
+        required: false
+        default: all
+        options:
+          - all
+          - repo
+          - omega
+          - piers
+      repo_sync_remote:
+        description: 'Pull latest remote branch tips (used when action = sync-repo-pages)'
+        type: boolean
+        required: false
+        default: false
+      sync_security:
+        description: 'Also sync Secret Scanning + Push Protection (used when action = sync-github-org)'
+        type: boolean
+        required: false
+        default: false
+      dry_run:
+        description: 'Dry-run mode (used when action = sync-github-org)'
+        type: boolean
+        required: false
+        default: true
+      wait_for_completion:
+        description: 'Wait for dispatched runs to finish and summarize results'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  dispatch:
+    name: Execute / Dispatch Action
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout development.kanso
+        uses: actions/checkout@v6
+        with:
+          path: workspace/development.kanso
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install Tools
+        run: pip install --disable-pip-version-check pytest ruff pyyaml
+
+      - name: Run Selected Control-Plane Action
+        env:
+          GH_TOKEN: ${{ secrets.KANSO_REPO_TOKEN }}
+          ACTION: ${{ inputs.action }}
+          TARGET_REPO: ${{ inputs.target_repo }}
+          TARGET_REF: ${{ inputs.ref }}
+          EXCLUDE_REPOS: ${{ inputs.exclude_repos }}
+          DB_FULL_SEED: ${{ inputs.db_full_seed }}
+          REPO_CHANNEL: ${{ inputs.repo_channel }}
+          REPO_SYNC_REMOTE: ${{ inputs.repo_sync_remote }}
+          SYNC_SECURITY: ${{ inputs.sync_security }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          WAIT_DONE: ${{ inputs.wait_for_completion }}
+        run: |
+          set -euo pipefail
+          ORG="Kanso-Project"
+          SUMMARY_MD="$RUNNER_TEMP/dispatch_summary.md"
+          {
+            echo "## Manual Workflow Trigger Hub"
+            echo ""
+            echo "- **Action:** \`$ACTION\`"
+            echo "- **Ref:** \`$TARGET_REF\`"
+            echo ""
+          } > "$SUMMARY_MD"
+
+          if [ "$ACTION" = "run-doc-sync-check" ]; then
+            python3 workspace/development.kanso/scripts/setup_workspace.py --clone-all --shallow
+            {
+              echo "### Static Ecosystem & Doc-Sync Check"
+              echo '```text'
+              python3 workspace/development.kanso/scripts/render_ecosystem_docs.py --workspace-dir workspace --check
+              python3 workspace/development.kanso/scripts/verify_kanso_ecosystem.py --workspace-dir workspace --checks-only
+              echo '```'
+            } >> "$SUMMARY_MD"
+            cat "$SUMMARY_MD" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ "$ACTION" = "sync-github-org" ]; then
+            ARGS=()
+            if [ "$SYNC_SECURITY" = "true" ]; then ARGS+=(--sync-security); fi
+            if [ "$DRY_RUN" = "true" ]; then ARGS+=(--dry-run); fi
+            {
+              echo "### GitHub Org Sync (\`dry_run=$DRY_RUN\`, \`sync_security=$SYNC_SECURITY\`)"
+              echo '```text'
+              python3 workspace/development.kanso/scripts/sync_github_org.py "${ARGS[@]}"
+              echo '```'
+            } >> "$SUMMARY_MD"
+            cat "$SUMMARY_MD" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::error::KANSO_REPO_TOKEN org secret is required for cross-repo workflow dispatch."
+            exit 1
+          fi
+
+          TRIGGERED_FILE="$RUNNER_TEMP/triggered.txt"
+          : > "$TRIGGERED_FILE"
+
+          dispatch_one() {
+            local repo="$1"
+            local wf="$2"
+            local ref="$3"
+            shift 3
+            echo "Dispatching $ORG/$repo :: $wf (ref=$ref) $*"
+            gh workflow run "$wf" --repo "$ORG/$repo" --ref "$ref" "$@"
+            echo "$repo|$wf" >> "$TRIGGERED_FILE"
+          }
+
+          case "$ACTION" in
+            run-ci-single)
+              dispatch_one "$TARGET_REPO" "ci.yml" "$TARGET_REF"
+              ;;
+            run-ci-all)
+              ALL_CI_REPOS=(
+                plugin.video.kanso
+                plugin.autowidget.kanso
+                service.kanso
+                service.scraper.kanso
+                context.kanso
+                service.subtitles.kanso
+                metadata.anime.kanso
+                service.kanso.megacloud
+                service.kanso.gatecrasher
+                gatecrasher-webext
+                repository.kanso
+                resource.images.studios.kanso.coloured
+                resource.images.studios.kanso.white
+              )
+              for r in "${ALL_CI_REPOS[@]}"; do
+                if [[ ",$EXCLUDE_REPOS," == *",$r,"* ]]; then
+                  echo "Skipping excluded repo: $r"
+                  continue
+                fi
+                dispatch_one "$r" "ci.yml" "$TARGET_REF"
+              done
+              ;;
+            run-drift-audit)
+              dispatch_one "development.kanso" "ecosystem-drift.yml" "$TARGET_REF"
+              ;;
+            run-dashboard)
+              dispatch_one "development.kanso" "ecosystem-dashboard.yml" "$TARGET_REF"
+              ;;
+            rebuild-anime-db)
+              dispatch_one "database.anime.kanso" "update-mappings.yml" "$TARGET_REF" -f "full_seed=$DB_FULL_SEED"
+              ;;
+            sync-repo-pages)
+              dispatch_one "repository.kanso" "update_modules.yml" "$TARGET_REF" \
+                -f "channel=$REPO_CHANNEL" -f "sync_remote=$REPO_SYNC_REMOTE"
+              ;;
+            run-megacloud-autobuild)
+              dispatch_one "service.kanso.megacloud" "auto-build.yml" "$TARGET_REF"
+              ;;
+            *)
+              echo "::error::Unsupported action: $ACTION"
+              exit 1
+              ;;
+          esac
+
+          sleep 5
+          {
+            echo "| Repository | Workflow | Latest Run | Status |"
+            echo "| :--- | :--- | :--- | :---: |"
+          } >> "$SUMMARY_MD"
+
+          FAILED=0
+          while IFS='|' read -r r wf; do
+            [ -n "$r" ] || continue
+            RUN_INFO="$(gh run list --repo "$ORG/$r" --workflow "$wf" --limit 1 --json databaseId,status,conclusion,url --jq '.[0] // {}')"
+            RUN_ID="$(printf '%s' "$RUN_INFO" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("databaseId",""))')"
+            RUN_URL="$(printf '%s' "$RUN_INFO" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("url",""))')"
+            RUN_STATUS="$(printf '%s' "$RUN_INFO" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("conclusion") or d.get("status","queued"))')"
+
+            if [ "$WAIT_DONE" = "true" ] && [ -n "$RUN_ID" ]; then
+              if gh run watch "$RUN_ID" --repo "$ORG/$r" --interval 15 --exit-status; then
+                RUN_STATUS="success"
+              else
+                RUN_STATUS="failure"
+                FAILED=1
+              fi
+            fi
+
+            if [ -n "$RUN_URL" ]; then
+              echo "| \`$r\` | \`$wf\` | [#$RUN_ID]($RUN_URL) | \`$RUN_STATUS\` |" >> "$SUMMARY_MD"
+            else
+              echo "| \`$r\` | \`$wf\` | — | \`dispatched\` |" >> "$SUMMARY_MD"
+            fi
+          done < "$TRIGGERED_FILE"
+
+          cat "$SUMMARY_MD" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$FAILED" -ne 0 ]; then
+            echo "::error::One or more waited workflow runs failed."
+            exit 1
+          fi

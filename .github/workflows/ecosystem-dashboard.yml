@@ -1,0 +1,178 @@
+name: Ecosystem Health & Release Monitor
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      update_issue:
+        description: 'Create/update the pinned "Kanso Ecosystem Status Dashboard" issue in-place'
+        type: boolean
+        required: false
+        default: true
+      fail_on_drift:
+        description: 'Fail the workflow run if CI failures, CDN drift, or static failures exist'
+        type: boolean
+        required: false
+        default: false
+      include_docs_only:
+        description: 'Treat docs/CI-only commits since last tag as release candidates'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+  actions: read
+
+concurrency:
+  group: ecosystem-dashboard
+  cancel-in-progress: true
+
+jobs:
+  monitor:
+    name: Build Ecosystem Status Dashboard
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout development.kanso
+        uses: actions/checkout@v6
+        with:
+          path: workspace/development.kanso
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install Audit Dependencies
+        run: pip install --disable-pip-version-check pytest ruff pyyaml
+
+      - name: Wire Workspace & Clone Sibling Repositories (with tags)
+        env:
+          GH_TOKEN: ${{ secrets.KANSO_REPO_TOKEN }}
+        run: |
+          if [ -n "$GH_TOKEN" ]; then
+            gh auth setup-git
+          fi
+          python3 workspace/development.kanso/scripts/setup_workspace.py --clone-all --shallow
+          for d in workspace/*; do
+            [ -d "$d/.git" ] || continue
+            name="$(basename "$d")"
+            if [ "$name" = "development.kanso" ] || [ "$name" = "kanso-project.github.io" ]; then
+              continue
+            fi
+            git -C "$d" fetch --tags --depth=50 origin main >/dev/null 2>&1 || true
+          done
+
+      - name: Collect Ecosystem Snapshot & Write Job Summary
+        id: dash
+        env:
+          GH_TOKEN: ${{ secrets.KANSO_REPO_TOKEN || secrets.GITHUB_TOKEN }}
+          INCLUDE_DOCS_ONLY: ${{ inputs.include_docs_only }}
+        run: |
+          EXTRA_ARGS=()
+          if [ "$INCLUDE_DOCS_ONLY" = "true" ]; then
+            EXTRA_ARGS+=(--include-docs-only)
+          fi
+          MD_PATH="$RUNNER_TEMP/dashboard.md"
+          JSON_PATH="$RUNNER_TEMP/dashboard.json"
+          python3 workspace/development.kanso/scripts/kanso_dashboard.py \
+            --workspace-dir workspace \
+            --cdn \
+            --ci \
+            --issues \
+            --hygiene \
+            "${EXTRA_ARGS[@]}" \
+            --markdown "$MD_PATH" \
+            --json "$JSON_PATH"
+
+          cat "$MD_PATH" >> "$GITHUB_STEP_SUMMARY"
+
+          HAS_ATTENTION="$(P="$JSON_PATH" python3 -c "import json, os; d=json.load(open(os.environ['P'])); print('true' if d['summary']['has_attention'] else 'false')")"
+          HAS_HARD_FAIL="$(P="$JSON_PATH" python3 -c "import json, os; d=json.load(open(os.environ['P'])); s=d['summary']; h=d.get('hygiene') or {}; print('true' if (s['ci_failures'] or s['cdn_drift'] or h.get('failures',0)>0) else 'false')")"
+          echo "has_attention=$HAS_ATTENTION" >> "$GITHUB_OUTPUT"
+          echo "has_hard_fail=$HAS_HARD_FAIL" >> "$GITHUB_OUTPUT"
+
+      - name: Update Pinned Status Dashboard Issue
+        if: always() && steps.dash.outcome == 'success'
+        uses: actions/github-script@v8
+        env:
+          DASH_MD_PATH: ${{ runner.temp }}/dashboard.md
+          EVENT_NAME: ${{ github.event_name }}
+          UPDATE_ISSUE: ${{ inputs.update_issue }}
+          HAS_ATTENTION: ${{ steps.dash.outputs.has_attention }}
+        with:
+          script: |
+            const fs = require('fs');
+            const ISSUE_TITLE = 'Kanso Ecosystem Status Dashboard';
+            const LABEL_NAME = 'status';
+            const eventName = String(process.env.EVENT_NAME || '');
+            const wantUpdate =
+              eventName === 'workflow_dispatch'
+                ? process.env.UPDATE_ISSUE !== 'false'
+                : process.env.HAS_ATTENTION === 'true';
+
+            if (!wantUpdate) {
+              core.info('Skipping pinned issue update (update_issue=false or scheduled run fully clean).');
+              return;
+            }
+            if (!fs.existsSync(process.env.DASH_MD_PATH)) {
+              core.warning('dashboard.md not found; skipping issue update.');
+              return;
+            }
+
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const raw = fs.readFileSync(process.env.DASH_MD_PATH, 'utf8');
+            const body = `${raw}\n---\n_Last dashboard run: [Workflow #${context.runId}](${runUrl})_\n`;
+
+            const openIssues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'open',
+              per_page: 100,
+            });
+            const existing = openIssues.find(
+              (issue) => !issue.pull_request && issue.title === ISSUE_TITLE
+            );
+
+            if (existing) {
+              await github.rest.issues.update({
+                owner,
+                repo,
+                issue_number: existing.number,
+                body,
+              });
+              core.info(`Updated pinned dashboard issue #${existing.number}.`);
+            } else {
+              let useLabel = true;
+              try {
+                await github.rest.issues.createLabel({
+                  owner,
+                  repo,
+                  name: LABEL_NAME,
+                  color: '0e8a16',
+                  description: 'Live ecosystem status dashboard',
+                });
+              } catch (err) {
+                if (err.status !== 422) useLabel = false;
+              }
+              const payload = { owner, repo, title: ISSUE_TITLE, body };
+              if (useLabel) payload.labels = [LABEL_NAME];
+              const created = await github.rest.issues.create(payload);
+              core.info(`Created pinned dashboard issue #${created.data.number}.`);
+            }
+
+      - name: Fail Run on Drift / CI Failure (optional)
+        env:
+          FAIL_ON_DRIFT: ${{ inputs.fail_on_drift }}
+          HAS_HARD_FAIL: ${{ steps.dash.outputs.has_hard_fail }}
+        run: |
+          if [ "$FAIL_ON_DRIFT" = "true" ] && [ "$HAS_HARD_FAIL" = "true" ]; then
+            echo "::error::Ecosystem drift, CI failure, or static gate failure detected (fail_on_drift=true)."
+            exit 1
+          fi

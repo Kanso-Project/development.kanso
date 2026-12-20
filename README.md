@@ -80,7 +80,7 @@ python3 development.kanso/scripts/kanso_status.py --hygiene
 python3 -m pytest development.kanso/tests -v
 ```
 
-See [scripts/SCRIPTS.md](scripts/SCRIPTS.md) for the complete automation registry.
+See [scripts/SCRIPTS.md](scripts/SCRIPTS.md) for the complete automation registry and [docs/AUTOMATION.md](docs/AUTOMATION.md#4-centralized-actions-control-plane-developmentkanso) for the centralized GitHub Actions monitoring dashboard, manual workflow trigger hub, and `dry_run`-first version roll orchestrator.
 
 ---
 
