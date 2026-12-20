@@ -1,0 +1,101 @@
+name: Project #2 CMS Sync
+
+on:
+  schedule:
+    - cron: '15 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      apply_schema:
+        description: 'Reconcile Project #2 metadata, visibility, repo links, Status field, Org Issue Field attachments, and views'
+        type: boolean
+        required: false
+        default: false
+      sync_items:
+        description: 'Ingest/sync issues, native issueType backfill, Org Issue Fields, blockedBy deps, linked PRs, and orphan PRs'
+        type: boolean
+        required: false
+        default: true
+      backfill_all_closed:
+        description: 'One-time historical scan of closed issues older than 30 days'
+        type: boolean
+        required: false
+        default: false
+      post_status_update:
+        description: 'Post a ProjectV2 Status Update (gated by weekly cadence or health transition unless force_status=true)'
+        type: boolean
+        required: false
+        default: false
+      force_status:
+        description: 'Force posting a ProjectV2 Status Update unconditionally (automatically implies --post-status --status-cadence always)'
+        type: boolean
+        required: false
+        default: false
+      dry_run:
+        description: 'Preview all planned mutations without modifying GitHub Project #2 or issues'
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: project-cms-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-project-cms:
+    name: Sync Kanso-Project Management (Project #2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout development.kanso (single-repo only)
+        uses: actions/checkout@v6
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Validate CMS Schema Offline
+        run: python3 scripts/sync_project_cms.py --validate-schema
+
+      - name: Run Project #2 CMS Sync
+        env:
+          GH_TOKEN: ${{ secrets.KANSO_REPO_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          APPLY_SCHEMA: ${{ inputs.apply_schema }}
+          SYNC_ITEMS: ${{ inputs.sync_items }}
+          BACKFILL_ALL_CLOSED: ${{ inputs.backfill_all_closed }}
+          POST_STATUS: ${{ inputs.post_status_update }}
+          FORCE_STATUS: ${{ inputs.force_status }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::error::KANSO_REPO_TOKEN org secret (with project + repo scopes) is required for Project #2 CMS sync."
+            exit 1
+          fi
+
+          ARGS=()
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            ARGS+=(--sync-items --post-status --status-cadence auto)
+          else
+            if [ "$APPLY_SCHEMA" = "true" ]; then ARGS+=(--apply-schema); fi
+            if [ "$SYNC_ITEMS" = "true" ]; then ARGS+=(--sync-items); fi
+            if [ "$BACKFILL_ALL_CLOSED" = "true" ]; then ARGS+=(--backfill-all-closed); fi
+            if [ "$FORCE_STATUS" = "true" ]; then
+              ARGS+=(--post-status --status-cadence always)
+            elif [ "$POST_STATUS" = "true" ]; then
+              ARGS+=(--post-status --status-cadence auto)
+            fi
+            if [ "$DRY_RUN" = "true" ]; then ARGS+=(--dry-run); fi
+          fi
+
+          if [ "${#ARGS[@]}" -eq 0 ]; then
+            echo "No sync actions selected; defaulting to --sync-items --dry-run."
+            ARGS=(--sync-items --dry-run)
+          fi
+
+          echo "Running: python3 scripts/sync_project_cms.py ${ARGS[*]}"
+          python3 scripts/sync_project_cms.py "${ARGS[@]}"

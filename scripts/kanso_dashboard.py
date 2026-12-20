@@ -338,7 +338,7 @@ def render_markdown(snapshot: dict) -> str:
     s = snapshot["summary"]
     h = snapshot.get("hygiene")
     lines = [
-        f"## Kanso-Project Ecosystem Status Dashboard",
+        "## Kanso-Project Ecosystem Status Dashboard",
         "",
         f"_Updated: `{snapshot['generated_at']}`_",
         "",

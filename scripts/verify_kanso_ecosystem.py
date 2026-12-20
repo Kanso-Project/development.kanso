@@ -45,6 +45,8 @@ from _workspace import (  # noqa: E402
     resolve_workspace_root,
 )
 from render_ecosystem_docs import sync_workspace_docs  # noqa: E402
+from sync_project_cms import load_schema as load_project_cms_schema  # noqa: E402
+from sync_project_cms import validate_schema as validate_project_cms_schema  # noqa: E402
 
 AGENTS_SOFT_BYTES = 19_500
 AGENTS_HARD_BYTES = 22_000
@@ -841,6 +843,37 @@ def check_rendered_ecosystem_docs(
         report.infos.append("[DOC-SYNC] All marker-generated ecosystem doc blocks are in sync.")
 
 
+def check_project_cms_schema(
+    workspace_root: Path,
+    tracked_map: dict[str, set[str]],
+    report: GateReport,
+    active_repos: set[str] | None = None,
+) -> None:
+    """Validate development.kanso/scripts/project_cms_schema.json offline against _workspace.py."""
+    if active_repos is not None and "development.kanso" not in active_repos:
+        return
+    if "development.kanso" not in tracked_map:
+        return
+    schema_path = workspace_root / "development.kanso" / "scripts" / "project_cms_schema.json"
+    if not schema_path.is_file():
+        return
+    try:
+        schema = load_project_cms_schema(schema_path)
+    except Exception as exc:
+        report.failures.append(f"[CMS-SCHEMA] development.kanso/scripts/project_cms_schema.json: {exc}")
+        return
+    errors = validate_project_cms_schema(schema)
+    if errors:
+        for err in errors:
+            report.failures.append(f"[CMS-SCHEMA] {err}")
+    else:
+        report.infos.append(
+            f"[CMS-SCHEMA] project_cms_schema.json valid "
+            f"(types={len(schema.get('issue_types', []))}, fields={len(schema.get('issue_fields', []))}, "
+            f"views={len(schema.get('views', []))})"
+        )
+
+
 def check_plans_index_parity(
     workspace_root: Path,
     tracked_map: dict[str, set[str]],
@@ -892,6 +925,7 @@ def run_static_gates(workspace_root: Path, repo_filter: set[str] | None = None) 
     check_licenses(workspace_root, tracked_map, report, active_repos=active_repos)
     check_skill_frontmatter(workspace_root, tracked_map, report, active_repos=active_repos)
     check_text_file_hygiene(workspace_root, tracked_map, report, active_repos=active_repos)
+    check_project_cms_schema(workspace_root, tracked_map, report, active_repos=active_repos)
     check_plans_index_parity(workspace_root, tracked_map, report, active_repos=active_repos)
     check_workflow_hygiene(workspace_root, tracked_map, report, active_repos=active_repos)
 

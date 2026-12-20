@@ -82,6 +82,11 @@
       "docs": ["scripts/SCRIPTS.md", "docs/AUTOMATION.md"]
     },
     {
+      "id": "project-cms-schema",
+      "patterns": ["scripts/project_cms_schema.json", "scripts/sync_project_cms.py"],
+      "docs": ["scripts/SCRIPTS.md", "docs/AUTOMATION.md"]
+    },
+    {
       "id": "ci-workflows",
       "patterns": [".github/workflows/*.yml", ".github/workflows/*.yaml"],
       "docs": ["docs/AUTOMATION.md"]

@@ -1,6 +1,6 @@
 # Kanso-Project Ideas & Roadmap (`docs/IDEAS_AND_ROADMAP.md`)
 
-Central backlog of upcoming add-on features, channel promotions, performance improvements, and engineering cleanup synced with the **Kanso-Project Roadmap** GitHub Project.
+Central backlog of upcoming add-on features, channel promotions, performance improvements, and engineering cleanup synced with [`Kanso-Project Management` (Project #2)](https://github.com/orgs/Kanso-Project/projects/2).
 
 ## Active Initiatives
 

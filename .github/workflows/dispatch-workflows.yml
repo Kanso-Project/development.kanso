@@ -18,6 +18,7 @@ on:
           - sync-repo-pages
           - run-megacloud-autobuild
           - sync-github-org
+          - sync-project-cms
       target_repo:
         description: 'Target repo (used when action = run-ci-single)'
         type: choice
@@ -73,7 +74,7 @@ on:
         required: false
         default: false
       dry_run:
-        description: 'Dry-run mode (used when action = sync-github-org)'
+        description: 'Dry-run mode (used when action = sync-github-org or sync-project-cms)'
         type: boolean
         required: false
         default: true
@@ -219,6 +220,9 @@ jobs:
               ;;
             run-megacloud-autobuild)
               dispatch_one "service.kanso.megacloud" "auto-build.yml" "$TARGET_REF"
+              ;;
+            sync-project-cms)
+              dispatch_one "development.kanso" "project-sync.yml" "$TARGET_REF" -f "dry_run=$DRY_RUN"
               ;;
             *)
               echo "::error::Unsupported action: $ACTION"

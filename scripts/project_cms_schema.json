@@ -1,0 +1,703 @@
+{
+  "schema_version": 1,
+  "org": "Kanso-Project",
+  "project_number": 2,
+  "public": true,
+  "title": "Kanso-Project Management",
+  "short_description": "Centralized continuous-Kanban CMS board, roadmap, telemetry concern tracker, and release queue across all 17 Kanso-Project repositories.",
+  "readme_template": "# Kanso-Project Management\n\nCentralized continuous-Kanban CMS board, roadmap, telemetry concern tracker, and release queue across all **Kanso-Project** repositories.\n\n## Quick Links\n\n- **Live Kodi Repository CDN:** [`https://kanso-project.github.io/`](https://kanso-project.github.io/)\n- **Live Ecosystem Status Dashboard:** [`Kanso-Project/development.kanso#3`](https://github.com/Kanso-Project/development.kanso/issues/3)\n- **Central Actions Control Plane:** [`development.kanso/actions`](https://github.com/Kanso-Project/development.kanso/actions) (`ecosystem-dashboard.yml`, `dispatch-workflows.yml`, `manual-release.yml`, `project-sync.yml`, `ecosystem-drift.yml`)\n- **Workspace Governance & Contributor Quickstart:** [`Kanso-Project/development.kanso`](https://github.com/Kanso-Project/development.kanso)\n- **Security Disclosure Policy:** [`Kanso-Project/.github/SECURITY.md`](https://github.com/Kanso-Project/.github/blob/main/SECURITY.md) *(use GitHub Private Vulnerability Reporting for real vulnerabilities; reserve public `Security` issues for non-sensitive hardening)*\n\n## Kanban Governance\n\n- **Continuous Kanban (No Artificial Sprints):** Items flow continuously from `Backlog` -> `Todo` -> `In Progress` -> `In Review / QA` -> `Release Pending` -> `Done`.\n- **WIP Limits:** `In Progress: 3` · `In Review / QA: 3` · `Blocked: 2` · `Release Pending: 5`.\n- **Definition of Ready (DoR — `Backlog` -> `Todo`):** Clear scope/reproduction & acceptance criteria, native **Issue Type** set, and target **Channel**, **Component**, and **Priority** populated.\n- **Definition of Done (DoD — `Done`):** Linked PR merged, offline tests + `verify_kanso_ecosystem.py` green, and `doc_triggers.json` docs synced. For **`Concern`** items, follow strict two-stage graduation (`Local Dev` -> `LOCAL_E2E_VERIFIED` -> `Released (CDN)` -> `PRODUCTION_CONFIRMED` via read-only `audit_onn_logs.py`): use **`Refs #N`** instead of `Closes #N` on PRs fixing `Concern` issues awaiting live `PRODUCTION_CONFIRMED` telemetry confirmation so GitHub does not auto-close them prematurely on merge.\n- **`Blocked` Dependency Requirement:** Record upstream blockers via GitHub's native **Blocked by** issue relationship (or an explicit external blocker note). `sync_project_cms.py` automatically blocks/unblocks items based on `blockedBy` state and flags stale `Blocked` items (> 7 days) in Project Status Updates.\n- **`XL (Epic)` Sub-Issues Decomposition:** Decompose `XL (Epic)` items using native GitHub **Sub-Issues** so `Parent issue` and `Sub-issues progress` track incremental delivery.\n\n## Linked Ecosystem Repositories\n\n{{REPO_TABLE}}\n",
+  "issue_types": [
+    {
+      "name": "Task",
+      "color": "yellow",
+      "description": "A specific piece of work",
+      "is_enabled": true
+    },
+    {
+      "name": "Bug",
+      "color": "red",
+      "description": "An unexpected problem or behavior",
+      "is_enabled": true
+    },
+    {
+      "name": "Feature",
+      "color": "blue",
+      "description": "A request, idea, or new functionality",
+      "is_enabled": true
+    },
+    {
+      "name": "Idea",
+      "color": "purple",
+      "description": "Brainstorming proposal or roadmap concept",
+      "is_enabled": true
+    },
+    {
+      "name": "Concern",
+      "color": "orange",
+      "description": "Production telemetry concern or device stability audit item",
+      "is_enabled": true
+    },
+    {
+      "name": "Performance",
+      "color": "yellow",
+      "description": "Latency, memory, startup, or throughput optimization",
+      "is_enabled": true
+    },
+    {
+      "name": "Refactor",
+      "color": "blue",
+      "description": "Internal architecture cleanup or modularization",
+      "is_enabled": true
+    },
+    {
+      "name": "Release",
+      "color": "green",
+      "description": "Version roll, channel promotion, or CDN publishing operation",
+      "is_enabled": true
+    },
+    {
+      "name": "Security",
+      "color": "red",
+      "description": "Non-sensitive security hardening, secret hygiene, or workflow permission fix",
+      "is_enabled": true
+    },
+    {
+      "name": "Docs",
+      "color": "gray",
+      "description": "Documentation, AGENTS.md, or skill alignment",
+      "is_enabled": true
+    },
+    {
+      "name": "Monitor",
+      "color": "pink",
+      "description": "Automated status dashboard or recurring drift monitor",
+      "is_enabled": true
+    }
+  ],
+  "issue_fields": [
+    {
+      "name": "Priority",
+      "data_type": "single_select",
+      "description": "Current importance level assigned to this issue",
+      "visibility": "all",
+      "pinned_issue_types": [
+        "Task",
+        "Bug",
+        "Feature",
+        "Idea",
+        "Concern",
+        "Performance",
+        "Refactor",
+        "Release",
+        "Security",
+        "Docs"
+      ],
+      "options": [
+        {
+          "name": "P0 Critical",
+          "color": "red",
+          "description": "Production crash, data loss, or release blocker"
+        },
+        {
+          "name": "P1 High",
+          "color": "orange",
+          "description": "High-impact defect, active concern, or urgent milestone"
+        },
+        {
+          "name": "P2 Normal",
+          "color": "blue",
+          "description": "Standard scheduled work item"
+        },
+        {
+          "name": "P3 Nice-to-Have",
+          "color": "gray",
+          "description": "Low-urgency polish or exploratory backlog item"
+        }
+      ]
+    },
+    {
+      "name": "Effort",
+      "data_type": "single_select",
+      "description": "Relative level of effort for completing this issue",
+      "visibility": "all",
+      "pinned_issue_types": [
+        "Task",
+        "Bug",
+        "Feature",
+        "Idea",
+        "Concern",
+        "Performance",
+        "Refactor",
+        "Security",
+        "Docs"
+      ],
+      "options": [
+        {
+          "name": "XS (<1h)",
+          "color": "green",
+          "description": "Trivial fix or config tweak under 1 hour"
+        },
+        {
+          "name": "S (Half-day)",
+          "color": "blue",
+          "description": "Focused single-repo change"
+        },
+        {
+          "name": "M (1-2d)",
+          "color": "yellow",
+          "description": "Multi-file feature or cross-repo update"
+        },
+        {
+          "name": "L (3-5d)",
+          "color": "orange",
+          "description": "Significant subsystem work or migration"
+        },
+        {
+          "name": "XL (Epic)",
+          "color": "red",
+          "description": "Decompose into native GitHub Sub-Issues"
+        }
+      ]
+    },
+    {
+      "name": "Start date",
+      "data_type": "date",
+      "description": "Date when work on issue will begin",
+      "visibility": "all",
+      "pinned_issue_types": [
+        "Task",
+        "Bug",
+        "Feature",
+        "Concern",
+        "Performance",
+        "Refactor",
+        "Release",
+        "Security"
+      ]
+    },
+    {
+      "name": "Target date",
+      "data_type": "date",
+      "description": "Expected completion date for this issue",
+      "visibility": "all",
+      "pinned_issue_types": [
+        "Task",
+        "Bug",
+        "Feature",
+        "Concern",
+        "Performance",
+        "Refactor",
+        "Release",
+        "Security"
+      ]
+    },
+    {
+      "name": "Channel",
+      "data_type": "single_select",
+      "description": "Target Kanso-Project release or distribution channel",
+      "visibility": "all",
+      "pinned_issue_types": [
+        "Task",
+        "Bug",
+        "Feature",
+        "Idea",
+        "Concern",
+        "Performance",
+        "Refactor",
+        "Release",
+        "Security",
+        "Docs",
+        "Monitor"
+      ],
+      "options": [
+        {
+          "name": "repo (Universal)",
+          "color": "green",
+          "description": "Universal Kodi repo/ channel add-ons and packs"
+        },
+        {
+          "name": "omega (Kodi 21)",
+          "color": "blue",
+          "description": "Kodi 21 (Omega) maintenance channel"
+        },
+        {
+          "name": "piers (Kodi 22)",
+          "color": "purple",
+          "description": "Kodi 22 (Piers) channel"
+        },
+        {
+          "name": "omega + piers",
+          "color": "pink",
+          "description": "Dual-channel Kodi 21 (Omega) and Kodi 22 (Piers) add-ons"
+        },
+        {
+          "name": "webext (Browser)",
+          "color": "orange",
+          "description": "Firefox & Chrome WebExtension releases"
+        },
+        {
+          "name": "data (Releases)",
+          "color": "yellow",
+          "description": "Automated SQLite database releases"
+        },
+        {
+          "name": "infra / dev",
+          "color": "gray",
+          "description": "Governance, CI/CD, tooling, and organization templates"
+        }
+      ]
+    },
+    {
+      "name": "Component",
+      "data_type": "single_select",
+      "description": "Primary Kanso-Project functional subsystem",
+      "visibility": "all",
+      "pinned_issue_types": [
+        "Task",
+        "Bug",
+        "Feature",
+        "Idea",
+        "Concern",
+        "Performance",
+        "Refactor",
+        "Release",
+        "Security",
+        "Docs",
+        "Monitor"
+      ],
+      "options": [
+        {
+          "name": "Core Video",
+          "color": "blue",
+          "description": "Flagship plugin.video.kanso player, UI, and watchlist engine"
+        },
+        {
+          "name": "Services",
+          "color": "green",
+          "description": "Background services (service.kanso, service.kanso.megacloud)"
+        },
+        {
+          "name": "Gatecrasher & WebExt",
+          "color": "orange",
+          "description": "service.kanso.gatecrasher HTTP/2 proxy & gatecrasher-webext"
+        },
+        {
+          "name": "Scrapers",
+          "color": "yellow",
+          "description": "service.scraper.kanso torrent & embed providers"
+        },
+        {
+          "name": "Subtitles",
+          "color": "pink",
+          "description": "service.subtitles.kanso VideoOSD subtitle bridge"
+        },
+        {
+          "name": "Metadata & DB",
+          "color": "purple",
+          "description": "metadata.anime.kanso scraper & database.anime.kanso pipeline"
+        },
+        {
+          "name": "Widgets & Context",
+          "color": "blue",
+          "description": "plugin.autowidget.kanso & context.kanso integrations"
+        },
+        {
+          "name": "Artwork & UI",
+          "color": "pink",
+          "description": "Studio packs, skins, icons, and UI screenshots"
+        },
+        {
+          "name": "Repo & CI",
+          "color": "gray",
+          "description": "repository.kanso, .github workflows, and CDN publishing"
+        },
+        {
+          "name": "Docs & Dev",
+          "color": "gray",
+          "description": "development.kanso governance, scripts, skills, and plans"
+        }
+      ]
+    },
+    {
+      "name": "Environment",
+      "data_type": "single_select",
+      "description": "Target OS or hardware runtime environment",
+      "visibility": "all",
+      "pinned_issue_types": [
+        "Bug",
+        "Concern",
+        "Performance"
+      ],
+      "options": [
+        {
+          "name": "All Platforms",
+          "color": "gray",
+          "description": "Platform-independent issue or enhancement"
+        },
+        {
+          "name": "Android ARM (32-bit)",
+          "color": "red",
+          "description": "32-bit Android TV / ARMv7 Kodi devices"
+        },
+        {
+          "name": "Android ARM64 (64-bit)",
+          "color": "orange",
+          "description": "64-bit Android / ARM64 Kodi devices"
+        },
+        {
+          "name": "Linux",
+          "color": "blue",
+          "description": "Linux desktop, LibreELEC, or headless test runner"
+        },
+        {
+          "name": "Windows",
+          "color": "green",
+          "description": "Windows Kodi desktop"
+        },
+        {
+          "name": "macOS",
+          "color": "purple",
+          "description": "macOS Kodi desktop"
+        }
+      ]
+    },
+    {
+      "name": "Release Stage",
+      "data_type": "single_select",
+      "description": "Two-stage verification and CDN graduation stage",
+      "visibility": "all",
+      "pinned_issue_types": [
+        "Task",
+        "Bug",
+        "Feature",
+        "Concern",
+        "Performance",
+        "Refactor",
+        "Release",
+        "Security"
+      ],
+      "options": [
+        {
+          "name": "Not Started",
+          "color": "gray",
+          "description": "Not yet implemented or verified"
+        },
+        {
+          "name": "Local Dev",
+          "color": "blue",
+          "description": "Active local development on main"
+        },
+        {
+          "name": "LOCAL_E2E_VERIFIED",
+          "color": "yellow",
+          "description": "Passed local headless/offline verification; awaiting release or live audit"
+        },
+        {
+          "name": "Released (CDN)",
+          "color": "orange",
+          "description": "Published to GitHub Releases & kanso-project.github.io CDN"
+        },
+        {
+          "name": "PRODUCTION_CONFIRMED",
+          "color": "green",
+          "description": "Confirmed clean on live Kodi hardware via passive audit_onn_logs.py"
+        }
+      ]
+    },
+    {
+      "name": "Target Version",
+      "data_type": "text",
+      "description": "Planned or verified semantic version (e.g. v1.4.7, v2.1.7)",
+      "visibility": "all",
+      "pinned_issue_types": [
+        "Task",
+        "Bug",
+        "Feature",
+        "Concern",
+        "Performance",
+        "Refactor",
+        "Release",
+        "Security"
+      ]
+    },
+    {
+      "name": "Concern ID",
+      "data_type": "text",
+      "description": "Canonical telemetry concern identifier(s) from CONCERNS.md (e.g. C-55 / C-59)",
+      "visibility": "all",
+      "pinned_issue_types": [
+        "Concern"
+      ]
+    }
+  ],
+  "fields": [
+    {
+      "name": "Status",
+      "data_type": "SINGLE_SELECT",
+      "options": [
+        {
+          "name": "Backlog",
+          "color": "GRAY",
+          "description": "Untriaged intake or parked ideas"
+        },
+        {
+          "name": "Todo",
+          "color": "GREEN",
+          "description": "Ready for pickup (DoR satisfied)"
+        },
+        {
+          "name": "Blocked",
+          "color": "RED",
+          "description": "Waiting on upstream blockedBy dependency or external check"
+        },
+        {
+          "name": "In Progress",
+          "color": "YELLOW",
+          "description": "Active development underway (WIP <= 3)"
+        },
+        {
+          "name": "In Review / QA",
+          "color": "BLUE",
+          "description": "PR open or local verification in progress (WIP <= 3)"
+        },
+        {
+          "name": "Release Pending",
+          "color": "ORANGE",
+          "description": "Merged to main; awaiting release tag, CDN publish, or live device check (WIP <= 5)"
+        },
+        {
+          "name": "Done",
+          "color": "PURPLE",
+          "description": "Completed and verified (DoD satisfied)"
+        }
+      ]
+    }
+  ],
+  "migrated_project_fields": [
+    "Priority",
+    "Channel",
+    "Component"
+  ],
+  "views": [
+    {
+      "name": "All Items",
+      "rename_from": "Default",
+      "layout": "TABLE_LAYOUT",
+      "filter": "",
+      "visible_fields": [
+        "Title",
+        "Repository",
+        "Status",
+        "Priority",
+        "Type",
+        "Component",
+        "Channel",
+        "Release Stage",
+        "Target Version",
+        "Concern ID",
+        "Effort",
+        "Linked pull requests",
+        "Parent issue",
+        "Sub-issues progress",
+        "Labels"
+      ]
+    },
+    {
+      "name": "Kanban Board",
+      "layout": "BOARD_LAYOUT",
+      "filter": "-type:Monitor -label:status",
+      "visible_fields": [
+        "Title",
+        "Priority",
+        "Type",
+        "Component",
+        "Repository",
+        "Channel",
+        "Effort",
+        "Linked pull requests"
+      ]
+    },
+    {
+      "name": "Roadmap Timeline",
+      "layout": "ROADMAP_LAYOUT",
+      "filter": "-type:Monitor -label:status",
+      "visible_fields": [
+        "Title",
+        "Status",
+        "Priority",
+        "Component",
+        "Channel",
+        "Start date",
+        "Target date"
+      ]
+    },
+    {
+      "name": "Active Work",
+      "layout": "TABLE_LAYOUT",
+      "filter": "status:\"In Progress\",\"In Review / QA\",\"Blocked\",\"Release Pending\"",
+      "visible_fields": [
+        "Title",
+        "Repository",
+        "Status",
+        "Priority",
+        "Type",
+        "Release Stage",
+        "Target Version",
+        "Linked pull requests",
+        "Sub-issues progress"
+      ]
+    },
+    {
+      "name": "Telemetry & Concerns",
+      "layout": "TABLE_LAYOUT",
+      "filter": "type:Concern,Bug -status:Done",
+      "visible_fields": [
+        "Title",
+        "Repository",
+        "Concern ID",
+        "Status",
+        "Priority",
+        "Environment",
+        "Release Stage",
+        "Target Version",
+        "Linked pull requests"
+      ]
+    },
+    {
+      "name": "Release Queue",
+      "layout": "TABLE_LAYOUT",
+      "filter": "status:\"Release Pending\",\"In Review / QA\"",
+      "visible_fields": [
+        "Title",
+        "Repository",
+        "Status",
+        "Target Version",
+        "Channel",
+        "Release Stage",
+        "Priority",
+        "Linked pull requests"
+      ]
+    },
+    {
+      "name": "Ideas & Backlog",
+      "layout": "TABLE_LAYOUT",
+      "filter": "status:Backlog,Todo -type:Monitor -label:status",
+      "visible_fields": [
+        "Title",
+        "Repository",
+        "Type",
+        "Priority",
+        "Component",
+        "Channel",
+        "Effort",
+        "Parent issue"
+      ]
+    }
+  ],
+  "repo_defaults": {
+    "development.kanso": {
+      "Component": "Docs & Dev",
+      "Channel": "infra / dev",
+      "Environment": "All Platforms"
+    },
+    ".github": {
+      "Component": "Repo & CI",
+      "Channel": "infra / dev",
+      "Environment": "All Platforms"
+    },
+    "database.anime.kanso": {
+      "Component": "Metadata & DB",
+      "Channel": "data (Releases)",
+      "Environment": "All Platforms"
+    },
+    "resource.images.studios.kanso.coloured": {
+      "Component": "Artwork & UI",
+      "Channel": "repo (Universal)",
+      "Environment": "All Platforms"
+    },
+    "resource.images.studios.kanso.white": {
+      "Component": "Artwork & UI",
+      "Channel": "repo (Universal)",
+      "Environment": "All Platforms"
+    },
+    "plugin.autowidget.kanso": {
+      "Component": "Widgets & Context",
+      "Channel": "omega + piers",
+      "Environment": "All Platforms"
+    },
+    "service.kanso.gatecrasher": {
+      "Component": "Gatecrasher & WebExt",
+      "Channel": "omega + piers",
+      "Environment": "All Platforms"
+    },
+    "gatecrasher-webext": {
+      "Component": "Gatecrasher & WebExt",
+      "Channel": "webext (Browser)",
+      "Environment": "All Platforms"
+    },
+    "service.kanso.megacloud": {
+      "Component": "Services",
+      "Channel": "omega + piers",
+      "Environment": "All Platforms"
+    },
+    "metadata.anime.kanso": {
+      "Component": "Metadata & DB",
+      "Channel": "omega + piers",
+      "Environment": "All Platforms"
+    },
+    "service.kanso": {
+      "Component": "Services",
+      "Channel": "omega + piers",
+      "Environment": "All Platforms"
+    },
+    "context.kanso": {
+      "Component": "Widgets & Context",
+      "Channel": "omega + piers",
+      "Environment": "All Platforms"
+    },
+    "service.subtitles.kanso": {
+      "Component": "Subtitles",
+      "Channel": "omega + piers",
+      "Environment": "All Platforms"
+    },
+    "service.scraper.kanso": {
+      "Component": "Scrapers",
+      "Channel": "omega + piers",
+      "Environment": "All Platforms"
+    },
+    "plugin.video.kanso": {
+      "Component": "Core Video",
+      "Channel": "omega + piers",
+      "Environment": "All Platforms"
+    },
+    "repository.kanso": {
+      "Component": "Repo & CI",
+      "Channel": "repo (Universal)",
+      "Environment": "All Platforms"
+    }
+  },
+  "legacy_label_issue_type": [
+    ["status", "Monitor"],
+    ["type:concern", "Concern"],
+    ["type:scraper", "Bug"],
+    ["bug", "Bug"],
+    ["type:bug", "Bug"],
+    ["type:idea", "Idea"],
+    ["enhancement", "Feature"],
+    ["documentation", "Docs"]
+  ],
+  "title_prefix_issue_type": {
+    "concern": "Concern",
+    "verify": "Concern",
+    "release": "Release",
+    "bug": "Bug",
+    "scraper": "Bug",
+    "perf": "Performance",
+    "performance": "Performance",
+    "refactor": "Refactor",
+    "docs": "Docs",
+    "security": "Security",
+    "idea": "Idea",
+    "roadmap": "Idea"
+  }
+}
