@@ -196,6 +196,109 @@ class TestKansoReleaseHelpers(unittest.TestCase):
         self.assertIn("[WARN]", buf.getvalue())
         self.assertIn("--skip-doc-check", buf.getvalue())
 
+    def test_trim_addon_news_keeps_newest_blocks_under_kodi_limit(self):
+        b1 = "v1.3.3\n- " + ("A" * 400)
+        b2 = "v1.3.2\n- " + ("B" * 400)
+        b3 = "v1.3.1\n- " + ("C" * 400)
+        b4 = "v1.3.0\n- " + ("D" * 400)
+        combined = "\n\n".join([b1, b2, b3, b4])
+        trimmed = kanso_release.trim_addon_news(combined, max_chars=1400)
+        self.assertLessEqual(len(trimmed), 1400)
+        self.assertIn("v1.3.3", trimmed)
+        self.assertIn("v1.3.2", trimmed)
+        self.assertIn("v1.3.1", trimmed)
+        self.assertNotIn("v1.3.0", trimmed)
+
+        # Single oversized newest block still gets cleanly truncated under max_chars
+        huge = "v1.3.4\n" + "\n".join(f"- Line {i} " + ("X" * 100) for i in range(25))
+        trimmed_huge = kanso_release.trim_addon_news(huge, max_chars=500)
+        self.assertLessEqual(len(trimmed_huge), 500)
+        self.assertTrue(trimmed_huge.endswith("..."))
+
+        # Short text is returned unchanged
+        short = "v1.0.0\n- Initial release"
+        self.assertEqual(kanso_release.trim_addon_news(short, max_chars=1400), short)
+
+    def test_update_addon_metadata_files_trims_autowidget_news_under_1500(self):
+        import tempfile
+        import xml.etree.ElementTree as ET
+
+        old_blocks = "\n\n".join(f"v1.3.{i}\n- " + ("Entry " * 85) for i in (2, 1, 0))
+        xml_in = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<addon id="plugin.autowidget.kanso" version="1.3.2">\n'
+            '  <extension point="xbmc.addon.metadata">\n'
+            f"    <news>{old_blocks}</news>\n"
+            "  </extension>\n"
+            "</addon>\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, "addon.xml"), "w", encoding="utf-8") as fh:
+                fh.write(xml_in)
+            kanso_release.update_addon_metadata_files(
+                td,
+                "plugin.autowidget.kanso",
+                "1.3.3",
+                "Per-Plugin Queue Stagger",
+                ["Serialize refreshes per plugin host", "Add 1.5s inter-item stagger"],
+                news_style="autowidget",
+            )
+            root = ET.parse(os.path.join(td, "addon.xml")).getroot()
+            self.assertEqual(root.attrib["version"], "1.3.3")
+            news = root.find("./extension[@point='xbmc.addon.metadata']/news").text or ""
+            self.assertLess(len(news), 1500)
+            self.assertIn("v1.3.3", news)
+            self.assertNotIn("v1.3.0", news)
+
+    def test_should_retry_pages_build_detects_stalled_errored_and_failed_runs(self):
+        import datetime
+
+        now = datetime.datetime(2026, 12, 20, 1, 15, 0, tzinfo=datetime.timezone.utc)
+        # Stalled 'building' > 180s with no active Actions run -> retry
+        stalled = {"status": "building", "created_at": "2026-12-20T01:08:33Z"}
+        old_ok_run = {"status": "completed", "conclusion": "success"}
+        self.assertTrue(kanso_release.should_retry_pages_build(stalled, old_ok_run, now_utc=now))
+
+        # Active in_progress Actions run must NOT trigger duplicate retry even if build is old
+        active_run = {"status": "in_progress", "conclusion": None}
+        self.assertFalse(kanso_release.should_retry_pages_build(stalled, active_run, now_utc=now))
+
+        # Fresh 'building' (< 180s) must NOT retry yet
+        fresh = {"status": "building", "created_at": "2026-12-20T01:14:00Z"}
+        self.assertFalse(kanso_release.should_retry_pages_build(fresh, old_ok_run, now_utc=now))
+
+        # Errored build or failed Actions run -> retry
+        self.assertTrue(kanso_release.should_retry_pages_build({"status": "errored"}, old_ok_run, now_utc=now))
+        self.assertTrue(
+            kanso_release.should_retry_pages_build(
+                {"status": "built"}, {"status": "completed", "conclusion": "failure"}, now_utc=now
+            )
+        )
+        # Healthy built + success -> False
+        self.assertFalse(kanso_release.should_retry_pages_build({"status": "built"}, old_ok_run, now_utc=now))
+
+    def test_sync_local_repository_kanso_pulls_and_updates_submodules(self):
+        import tempfile
+
+        calls = []
+
+        def fake_runner(cmd, cwd=None, check=True, capture=True):
+            calls.append((cmd, cwd))
+
+        with tempfile.TemporaryDirectory() as td:
+            kanso_release.sync_local_repository_kanso(td, runner=fake_runner)
+            self.assertEqual(
+                calls,
+                [
+                    (["git", "pull", "--ff-only"], td),
+                    (["git", "submodule", "update", "--init"], td),
+                ],
+            )
+            # Missing directory is a clean no-op
+            calls.clear()
+            kanso_release.sync_local_repository_kanso(os.path.join(td, "missing"), runner=fake_runner)
+            self.assertEqual(calls, [])
+
 
 if __name__ == "__main__":
     unittest.main()

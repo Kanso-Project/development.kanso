@@ -17,7 +17,7 @@ Run all commands from `<workspace-root>/plugin.video.kanso`. Never detour scratc
    - `scripts/verify_all.py` defaults to `--runner pytest` (`--workers auto` via `pytest-xdist` with `--benchmark-disable`), configured by `pyproject.toml` (`minversion = "7.4"`, `addopts = "-ra --strict-markers --strict-config"`, strict `resources.*` `DeprecationWarning`/`ResourceWarning` errors).
    - PEP 669 coverage sharding (`KANSO_COV_SHARD_DIR`) traces each xdist worker independently and merges executed functions/modules via `set.union()` in `scripts/audit_function_coverage.py`. Lint tests share parsed ASTs via `tests/lint/_ast_cache.py`.
    - Registered markers in `pyproject.toml`: **`lint`**, **`unit`**, **`integration`**, **`e2e`**, **`property`**, and **`benchmark`** (run subsets via `python3 -m pytest -m lint` or `python3 -m pytest -m "unit and not benchmark"`).
-   - Current verified baseline: **`1,666` pytest main tests** + **`140` E2E tests** via `scripts/e2e_v630_suite.py`; **`99.6%`** live function coverage (**`100.0%`** module coverage across `191` source files) against the **`--fail-below 95`** gate (~72s local / ~47s CI `verify` + ~77s parallel CI `e2e` = ~81s CI wall-clock).
+   - Gate invariants: **`--fail-below 95`** function coverage floor with **`100.0%`** module coverage target across `resources/lib/`, plus the full opaque-box `scripts/e2e_v630_suite.py` suite (parallel CI `verify` + `e2e` jobs).
 2. **Fast Incremental Developer QA (`scripts/qa_fast.py`)**:
    ```bash
    python3 scripts/qa_fast.py --tests tests/unit/<target_test>.py

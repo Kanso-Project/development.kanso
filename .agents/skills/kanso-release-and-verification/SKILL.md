@@ -20,23 +20,26 @@ Run from `<workspace-root>/`. Always inspect workspace & live CDN state first:
 python3 development.kanso/scripts/kanso_status.py
 ```
 
-Then run a dry-run and release via **`kanso_release.py`** (supports single or multi-addon releases across `omega`, `piers`, and `repo` channels):
+Then run a dry-run and release via **`kanso_release.py`** (positional add-on IDs; automatically sorted bottom-up across `omega`, `piers`, and `repo` channels):
 ```bash
 python3 development.kanso/scripts/kanso_release.py \
-  --addons plugin.video.kanso \
-  --channels omega piers \
   --bump patch \
   --title "<Short Banner <=32 chars>" \
-  -m "- Bullet 1" \
-  --dry-run
+  -m "Highlight 1; Highlight 2" \
+  --dry-run \
+  service.scraper.kanso plugin.video.kanso
 ```
-Remove `--dry-run` to execute the full pipeline. `kanso_release.py` automatically:
+Remove `--dry-run` to execute the full pipeline. For **multi-addon releases with distinct changelogs** that should still land in **one** batched `repository.kanso` publish:
+1. Run `kanso_release.py --bump patch --no-push --title "..." -m "..." <addon_a>` (channel tags carry `[skip-repo-dispatch]`), then push `<addon_a>` `main omega piers vX.Y.Z vX.Y.Z.omega.1 vX.Y.Z.piers.1`.
+2. Run `kanso_release.py --bump patch --title "..." -m "..." --include-published <addon_a>:omega:vX.Y.Z.omega.1 --include-published <addon_a>:piers:vX.Y.Z.piers.1 <addon_b> <addon_c>` so all channel targets publish together in one `batch_update` and one Pages deploy.
+
+`kanso_release.py` automatically:
 1. Sorts requested addons in strict bottom-up dependency order (`service.kanso` / `service.kanso.megacloud` / `service.scraper.kanso` / `context.kanso` / `service.subtitles.kanso` / `plugin.autowidget.kanso` -> `plugin.video.kanso` last).
-2. Runs per-repo pre-flight gates (`verify_all.py --fail-below 95` + `e2e_v630_suite.py` for `plugin.video.kanso`; `ruff`, `pytest -W error::ResourceWarning`, `compileall` for standalone repos).
-3. Rolls versions cleanly (never reuses tags/versions; URL-safe `.omega.N` / `.piers.N` suffixes, never `+`), targeting `<addon\b[^>]*\bversion="[^"]+"` (`count=1`), syncing `changelog.txt` (`Changelog v<ver>`) and `news.txt` (`=`/`-` dividers `<= 32` chars).
-4. Merges `main` into `omega`/`piers` while preserving every channel-pinned companion `<import addon="..." version="X.Y.Z.{omega,piers}.N"/>` in `addon.xml`, committing with `--no-gpg-sign` and tagging with `--no-sign`.
+2. Runs per-repo pre-flight gates (`verify_all.py --fail-below 95` for `plugin.video.kanso`; `ruff`, `pytest`, `compileall` for standalone repos) plus `run_doc_preflight()` (`verify_kanso_ecosystem.py --repo ...` + `render_ecosystem_docs.py --check`, bypassable only via `--skip-doc-check`).
+3. Rolls versions cleanly (never reuses tags/versions; URL-safe `.omega.N` / `.piers.N` suffixes, never `+`), targeting `<addon\b[^>]*\bversion="[^"]+"` (`count=1`), syncing `changelog.txt` (`Changelog v<ver>`) and `news.txt` (`=`/`-` dividers `<= 32` chars), and trimming `addon.xml` `<news>` under Kodi's `1,500`-char cap (`plugin.autowidget.kanso`).
+4. Merges `main` into `omega`/`piers` while preserving every channel-pinned companion `<import addon="..." version="X.Y.Z.{omega,piers}.N"/>` in `addon.xml`, committing with `--no-gpg-sign` and tagging with `--no-sign`. **Watch for channel `changelog.txt` drift:** if `main`'s `changelog.txt` was scrubbed (e.g., portability lint), verify `omega`/`piers` `changelog.txt` carries no stale pre-scrub lines before pushing tags (or verify with `verify_all.py --fast` on channel branches).
 5. Batches multi-addon/multi-channel releases using `[skip-repo-dispatch]` tag markers, waits for all addon Release workflows to publish GitHub Releases, then sends **one** `repository_dispatch` (`types: [batch_update]`) to `repository.kanso` so all channels land in a single commit and single GitHub Pages deploy.
-6. Watches `repository.kanso` `Update Modules & Publish Pages` and `kanso-project.github.io` `pages-build-deployment` (auto-retrying GitHub Pages `syncing_files` 10m timeouts via `POST repos/Kanso-Project/kanso-project.github.io/pages/builds`), then verifies live CDN `addons.xml.gz` SHA-256 and version parity across channels.
+6. Verifies live CDN `addons.xml` MD5 and ZIP `addon.xml` parity across all channels, auto-retrying stalled or errored GitHub Pages builds via `/pages/builds/latest` + `POST repos/Kanso-Project/kanso-project.github.io/pages/builds`, and pulls + syncs `repository.kanso` submodules.
 
 ## 2. Pipeline Architecture & Invariants
 
@@ -57,17 +60,19 @@ If performing a manual single-repo release or recovering a stalled Pages deploy:
    ```bash
    gh workflow run update_modules.yml -R Kanso-Project/repository.kanso -f pins='[{"addon":"plugin.video.kanso","channel":"omega"},{"addon":"plugin.video.kanso","channel":"piers"}]'
    ```
-3. Re-trigger a stalled GitHub Pages `syncing_files` timeout:
+3. Diagnose and re-trigger a stalled (`status: "building"` with no Actions run) or failed GitHub Pages deploy:
    ```bash
+   gh api repos/Kanso-Project/kanso-project.github.io/pages/builds/latest --jq '{status, commit, created_at, updated_at, error}'
    gh api -X POST repos/Kanso-Project/kanso-project.github.io/pages/builds
    ```
-4. Sync local mirrors and verify ecosystem parity (from `<workspace-root>/`):
+4. Sync local mirrors (including `repository.kanso` submodules) and verify ecosystem parity (from `<workspace-root>/`):
    ```bash
    git -C repository.kanso pull --ff-only origin main
+   git -C repository.kanso submodule update --init
    git -C kanso-project.github.io fetch origin main && \
      git -C kanso-project.github.io reset --hard origin/main
-   python3 development.kanso/scripts/kanso_status.py
-   python3 development.kanso/scripts/verify_kanso_ecosystem.py
+   python3 development.kanso/scripts/kanso_status.py --cdn
+   python3 development.kanso/scripts/verify_kanso_ecosystem.py --checks-only
    ```
 
 ## 4. Archival & References

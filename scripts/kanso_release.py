@@ -245,6 +245,40 @@ def format_autowidget_changelog_block(ver: str, bullets: list[str]) -> str:
     return "\n".join(lines) + "\n\n"
 
 
+def trim_addon_news(news_text: str, max_chars: int = 1400) -> str:
+    """Keep the newest version blocks in addon.xml <news> strictly under Kodi's 1,500-char limit."""
+    text = (news_text or "").strip()
+    if len(text) <= max_chars:
+        return text
+    blocks = [b.strip() for b in re.split(r"\n\s*\n", text) if b.strip()]
+    if not blocks:
+        return text[:max_chars]
+    kept: list[str] = []
+    for block in blocks:
+        candidate = "\n\n".join(kept + [block])
+        if len(candidate) <= max_chars:
+            kept.append(block)
+        else:
+            break
+    if kept:
+        return "\n\n".join(kept)
+    # Single newest block alone exceeds max_chars: trim cleanly at line boundary
+    head = blocks[0]
+    if len(head) <= max_chars:
+        return head
+    lines = head.splitlines()
+    out_lines: list[str] = []
+    for ln in lines:
+        cand = "\n".join(out_lines + [ln])
+        if len(cand) <= max_chars - 3:
+            out_lines.append(ln)
+        else:
+            break
+    if out_lines:
+        return "\n".join(out_lines) + "..."
+    return head[: max(0, max_chars - 3)].rstrip() + "..."
+
+
 def update_addon_metadata_files(
     repo_dir: str,
     addon_id: str,
@@ -262,14 +296,20 @@ def update_addon_metadata_files(
         new_xml = sync_dependency_imports(new_xml, dep_versions)
     if news_style == "autowidget" and bullets and "<news>" in new_xml:
         news_items = "\n".join(f"- {b.lstrip('-*• ').strip()}" for b in bullets if b.strip())
-        new_xml = re.sub(
-            r"<news>",
-            lambda _: f"<news>v{new_ver}\n{news_items}\n\n",
-            new_xml,
-            count=1,
-        )
-        ET.fromstring(new_xml)
-    with open(xml_path, "w", encoding="utf-8") as fh:
+        m_news = re.search(r"<news>(.*?)</news>", new_xml, flags=re.DOTALL)
+        if m_news:
+            existing_body = m_news.group(1).strip()
+            combined = f"v{new_ver}\n{news_items}" + (f"\n\n{existing_body}" if existing_body else "")
+            trimmed = trim_addon_news(combined, max_chars=1400)
+            new_xml = re.sub(
+                r"<news>.*?</news>",
+                lambda _: f"<news>{trimmed}</news>",
+                new_xml,
+                count=1,
+                flags=re.DOTALL,
+            )
+            ET.fromstring(new_xml)
+    with open(xml_path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(new_xml)
 
     news_path = os.path.join(repo_dir, "news.txt")
@@ -508,6 +548,45 @@ def trigger_batch_repository_publish(updates: list[dict]) -> None:
     print("  ✓ batch_update dispatched.")
 
 
+def should_retry_pages_build(
+    latest_build: dict | None,
+    latest_run: dict | None,
+    now_utc: datetime.datetime | None = None,
+    stall_secs: int = 180,
+) -> bool:
+    """Return True when GitHub Pages has failed or stalled in 'building' without an active run."""
+    if isinstance(latest_run, dict):
+        if latest_run.get("status") in ("in_progress", "queued"):
+            return False
+        if latest_run.get("status") == "completed" and latest_run.get("conclusion") == "failure":
+            return True
+    if not isinstance(latest_build, dict):
+        return False
+    status = str(latest_build.get("status") or "").lower()
+    if status == "errored":
+        return True
+    if status == "building":
+        created = str(latest_build.get("created_at") or "").strip()
+        if created:
+            try:
+                created_dt = datetime.datetime.fromisoformat(created.replace("Z", "+00:00"))
+                now_dt = now_utc or datetime.datetime.now(datetime.timezone.utc)
+                if (now_dt - created_dt).total_seconds() >= stall_secs:
+                    return True
+            except ValueError:
+                return False
+    return False
+
+
+def sync_local_repository_kanso(repo_kanso_dir: str, runner=None) -> None:
+    """Fast-forward local repository.kanso and sync submodule checkouts post-release."""
+    if not os.path.isdir(repo_kanso_dir):
+        return
+    exec_fn = runner or run_cmd
+    exec_fn(["git", "pull", "--ff-only"], cwd=repo_kanso_dir, check=False)
+    exec_fn(["git", "submodule", "update", "--init"], cwd=repo_kanso_dir, check=False)
+
+
 def verify_live_cdn_batch(updates: list[dict], timeout_s: int = 480) -> None:
     """Poll live CDN until all released (channel, addon_id, version) ZIPs & checksums verify."""
     print(f"\n🌐 Verifying {len(updates)} target(s) live on {CDN_BASE}...")
@@ -546,18 +625,31 @@ def verify_live_cdn_batch(updates: list[dict], timeout_s: int = 480) -> None:
             print("  ✓ All channels, addons.xml MD5s, and ZIPs verified live on CDN!")
             return
 
-        # If the latest Pages build timed out/failed, automatically trigger one clean retry
+        # If the latest Pages build failed or stalled in 'building' without a runner, trigger one clean retry
         if not retried_pages:
+            latest_run = None
             res = run_cmd(
                 ["gh", "run", "list", "-R", f"{GH_ORG}/kanso-project.github.io", "-L", "1", "--json", "status,conclusion"],
                 check=False,
             )
             if res.returncode == 0 and res.stdout.strip():
                 runs = json.loads(res.stdout)
-                if runs and runs[0].get("status") == "completed" and runs[0].get("conclusion") == "failure":
-                    print("  ⚠️  GitHub Pages deploy failed/timed out; triggering automatic retry...")
-                    run_cmd(["gh", "api", "-X", "POST", f"repos/{GH_ORG}/kanso-project.github.io/pages/builds"], check=False)
-                    retried_pages = True
+                if runs:
+                    latest_run = runs[0]
+            latest_build = None
+            res_b = run_cmd(
+                ["gh", "api", f"repos/{GH_ORG}/kanso-project.github.io/pages/builds/latest"],
+                check=False,
+            )
+            if res_b.returncode == 0 and res_b.stdout.strip():
+                try:
+                    latest_build = json.loads(res_b.stdout)
+                except ValueError:
+                    latest_build = None
+            if should_retry_pages_build(latest_build, latest_run):
+                print("  ⚠️  GitHub Pages deploy failed/stalled; triggering automatic retry...")
+                run_cmd(["gh", "api", "-X", "POST", f"repos/{GH_ORG}/kanso-project.github.io/pages/builds"], check=False)
+                retried_pages = True
         time.sleep(15)
 
     raise TimeoutError(f"Timed out waiting for live CDN propagation across {by_channel}")
@@ -694,8 +786,7 @@ def main() -> int:
     if updates:
         verify_live_cdn_batch(updates)
         repo_kanso_dir = os.path.join(KANSO_ROOT, "repository.kanso")
-        if os.path.isdir(repo_kanso_dir):
-            run_cmd(["git", "pull", "--ff-only"], cwd=repo_kanso_dir, check=False)
+        sync_local_repository_kanso(repo_kanso_dir)
 
     print("\n🎉 ALL RELEASES PUBLISHED AND VERIFIED LIVE ON CDN!")
     return 0

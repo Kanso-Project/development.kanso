@@ -20,7 +20,8 @@ python3 development.kanso/scripts/check_doc_triggers.py --repo <repo> --working-
 
 - Update every affected section in `<repo>/docs/` and `<repo>/README.md` so architecture, routes, settings, providers, and automation workflows match the live code.
 - **Don't** hand-edit inside generated marker blocks (`<!-- ECOSYSTEM-CATALOG:START/END -->`, `<!-- CHANNEL-MATRIX:START/END -->`, `<!-- PIPELINE-METRICS:START/END -->`).
-- **Do** keep all links relative inside a repo (or canonical `https://github.com/Kanso-Project/<repo>` URLs across repos) and keep zero local workstation paths or RFC 1918 LAN IPs.
+- **Do** keep intra-repo links relative, format cross-repo references inside standalone `AGENTS.md`/`README.md` as inline code backticks paired with canonical `https://github.com/Kanso-Project/<repo>/blob/main/...` URLs (never `../sibling-repo/` links, which fail single-repo CI), and keep zero local workstation paths or RFC 1918 LAN IPs.
+- **Workflow Hygiene:** When editing `.github/workflows/*.yml`, use Node 24-ready action majors (`actions/checkout@v4+`, `actions/setup-python@v5+`, `actions/cache@v5`, `actions/github-script@v8`), pass dynamic `${{ ... }}` expressions strictly via step `env:` (never interpolated in shell `run:` blocks), and write multiline outputs to `"$RUNNER_TEMP/..."` files rather than `$GITHUB_OUTPUT`.
 
 ## 3. Distill Invariants into `<repo>/AGENTS.md`
 
@@ -49,3 +50,4 @@ python3 scripts/verify_all.py --fail-below 95 --workers 4
 
 - Ensure any new or edited `changelog.txt`, `CHANGELOG.md`, `LICENSE`, `LICENSE.txt`, or `SKILL.md` uses UNIX LF line endings, no UTF-8 BOM, and `0644` permissions.
 - Confirm `.agents/skills/*/SKILL.md` keeps single-line `name` and `description` YAML frontmatter scalars.
+- **Plan Archival Hygiene:** Strip all IDE `file:///` links and local paths/IPs before archiving plans or walkthroughs under `development.kanso/plans/YYYY-MM-DD/<subproject>/`, and re-run `verify_kanso_ecosystem.py` **after** committing the archive.
