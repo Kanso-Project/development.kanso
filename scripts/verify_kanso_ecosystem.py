@@ -841,6 +841,34 @@ def check_rendered_ecosystem_docs(
         report.infos.append("[DOC-SYNC] All marker-generated ecosystem doc blocks are in sync.")
 
 
+def check_plans_index_parity(
+    workspace_root: Path,
+    tracked_map: dict[str, set[str]],
+    report: GateReport,
+    active_repos: set[str] | None = None,
+) -> None:
+    """Fail if any archived plan/walkthrough under development.kanso/plans/ is missing from plans/INDEX.md."""
+    if active_repos is not None and "development.kanso" not in active_repos:
+        return
+    if "development.kanso" not in tracked_map:
+        return
+    dev_dir = workspace_root / "development.kanso"
+    index_path = dev_dir / "plans" / "INDEX.md"
+    if not index_path.is_file():
+        return
+    index_text = index_path.read_text(encoding="utf-8", errors="replace")
+    for rel in sorted(tracked_map["development.kanso"]):
+        if not (rel.startswith("plans/") and rel.endswith(".md")):
+            continue
+        if rel == "plans/INDEX.md":
+            continue
+        plan_rel = rel[len("plans/") :]
+        if plan_rel not in index_text:
+            report.failures.append(
+                f"[PLANS] development.kanso/{rel} is missing from development.kanso/plans/INDEX.md"
+            )
+
+
 def run_static_gates(workspace_root: Path, repo_filter: set[str] | None = None) -> GateReport:
     report = GateReport()
     tracked_map: dict[str, set[str]] = {}
@@ -864,6 +892,7 @@ def run_static_gates(workspace_root: Path, repo_filter: set[str] | None = None) 
     check_licenses(workspace_root, tracked_map, report, active_repos=active_repos)
     check_skill_frontmatter(workspace_root, tracked_map, report, active_repos=active_repos)
     check_text_file_hygiene(workspace_root, tracked_map, report, active_repos=active_repos)
+    check_plans_index_parity(workspace_root, tracked_map, report, active_repos=active_repos)
     check_workflow_hygiene(workspace_root, tracked_map, report, active_repos=active_repos)
 
     gov_repos = {"development.kanso", ".github", "repository.kanso"}

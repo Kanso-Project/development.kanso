@@ -243,6 +243,7 @@ def audit_repo(
     vke.check_licenses(workspace_root, tracked_map, report, active_repos=active)
     vke.check_skill_frontmatter(workspace_root, tracked_map, report, active_repos=active)
     vke.check_text_file_hygiene(workspace_root, tracked_map, report, active_repos=active)
+    vke.check_plans_index_parity(workspace_root, tracked_map, report, active_repos=active)
     if check_unregistered:
         vke.check_unregistered_kanso_repos(workspace_root, report)
     issues.extend(report.failures)
@@ -343,6 +344,45 @@ def handle_pre_tool_use(payload: dict, workspace_root: Path) -> dict:
     return {"decision": "allow"}
 
 
+def check_unarchived_walkthroughs(payload: dict, workspace_root: Path) -> list[str]:
+    """Flag walkthrough artifacts newer than development.kanso/plans/INDEX.md.
+
+    Pending ``implementation_plan*.md`` files awaiting user approval are intentionally
+    ignored on their own so ``/plan`` turns can end cleanly.
+    """
+    art_raw = payload.get("artifactDirectoryPath")
+    if not isinstance(art_raw, str) or not art_raw.strip():
+        return []
+    art_dir = Path(art_raw)
+    if not art_dir.is_dir():
+        return []
+
+    index_path = workspace_root / "development.kanso" / "plans" / "INDEX.md"
+    if not index_path.is_file():
+        return []
+    try:
+        index_mtime = index_path.stat().st_mtime
+    except OSError:
+        return []
+
+    stale: list[str] = []
+    for cand in sorted(art_dir.glob("walkthrough*.md")):
+        if not cand.is_file():
+            continue
+        try:
+            wt_mtime = cand.stat().st_mtime
+        except OSError:
+            continue
+        if wt_mtime > index_mtime + 2.0:
+            stale.append(
+                f"[PLAN-ARCHIVE] Artifact '{cand.name}' is newer than development.kanso/plans/INDEX.md. "
+                "Archive the sprint's sanitized implementation_plan*.md AND walkthrough*.md under "
+                "development.kanso/plans/YYYY-MM-DD/<subproject>/, strip file:/// links & private paths/IPs, "
+                "and index them in development.kanso/plans/INDEX.md."
+            )
+    return stale
+
+
 def handle_stop(payload: dict, workspace_root: Path) -> dict:
     if payload.get("continuationActive"):
         return {"decision": "stop"}
@@ -355,6 +395,7 @@ def handle_stop(payload: dict, workspace_root: Path) -> dict:
     reg_report = vke.GateReport()
     vke.check_unregistered_kanso_repos(workspace_root, reg_report)
     all_issues.extend(reg_report.failures)
+    all_issues.extend(check_unarchived_walkthroughs(payload, workspace_root))
 
     for spec in _workspace.ECOSYSTEM_REPOS:
         if spec.is_pages_cdn:

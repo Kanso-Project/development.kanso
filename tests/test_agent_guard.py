@@ -379,6 +379,87 @@ class TestAgentGuardHook(unittest.TestCase):
         out = json.loads(proc.stdout)
         self.assertEqual(out.get("decision"), "stop")
 
+    def test_plans_index_parity_and_unarchived_walkthrough_stop_hook(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = _make_guard_workspace(Path(tmp))
+            dev = ws / "development.kanso"
+            _git(dev, "init", "-b", "main")
+            _git(dev, "config", "user.name", "Test")
+            _git(dev, "config", "user.email", "test@example.com")
+            (dev / ".gitignore").write_text(".agents\nscripts\nWORKSPACE_AGENTS.md\n", encoding="utf-8")
+            plans_dir = dev / "plans" / "2026-12-20" / "ecosystem"
+            plans_dir.mkdir(parents=True)
+            index_path = dev / "plans" / "INDEX.md"
+            index_path.write_text("# Index\n- [Plan](2026-12-20/ecosystem/plan_a.md)\n", encoding="utf-8")
+            (plans_dir / "plan_a.md").write_text("# Plan A\n", encoding="utf-8")
+            _git(dev, "add", ".gitignore", "plans/")
+            _git(dev, "commit", "--no-gpg-sign", "-m", "init plans")
+
+            # Clean plans/INDEX.md passes static parity
+            rep_ok = vke.GateReport()
+            vke.check_plans_index_parity(
+                ws, {"development.kanso": set(vke.git_tracked_files(dev))}, rep_ok
+            )
+            self.assertEqual(rep_ok.failures, [])
+
+            # Pending implementation_plan*.md alone must NOT block /plan Stop
+            art_dir = Path(tmp) / "artifacts"
+            art_dir.mkdir()
+            (art_dir / "implementation_plan_pending.md").write_text("# Pending\n", encoding="utf-8")
+            res_plan_only = guard.dispatch({
+                "hookEventName": "Stop",
+                "workspacePaths": [str(ws)],
+                "cwd": str(ws),
+                "artifactDirectoryPath": str(art_dir),
+                "terminationReason": "NO_TOOL_CALL",
+                "continuationActive": False,
+            })
+            self.assertEqual(res_plan_only.get("decision"), "stop")
+
+            # Newer walkthrough*.md MUST trigger Stop -> continue
+            wt = art_dir / "walkthrough.md"
+            wt.write_text("# Sprint Done\n", encoding="utf-8")
+            now = index_path.stat().st_mtime + 10.0
+            os.utime(wt, (now, now))
+            res_unarchived = guard.dispatch({
+                "hookEventName": "Stop",
+                "workspacePaths": [str(ws)],
+                "cwd": str(ws),
+                "artifactDirectoryPath": str(art_dir),
+                "terminationReason": "NO_TOOL_CALL",
+                "continuationActive": False,
+            })
+            self.assertEqual(res_unarchived.get("decision"), "continue")
+            self.assertIn("PLAN-ARCHIVE", res_unarchived.get("reason", ""))
+
+            # Updating plans/INDEX.md after walkthrough resolves Stop block
+            later = now + 5.0
+            os.utime(index_path, (later, later))
+            res_archived = guard.dispatch({
+                "hookEventName": "Stop",
+                "workspacePaths": [str(ws)],
+                "cwd": str(ws),
+                "artifactDirectoryPath": str(art_dir),
+                "terminationReason": "NO_TOOL_CALL",
+                "continuationActive": False,
+            })
+            self.assertEqual(res_archived.get("decision"), "stop")
+
+            # Unindexed file under plans/ MUST fail static parity and block git commit
+            unidx = plans_dir / "walkthrough_unindexed.md"
+            unidx.write_text("# Unindexed\n", encoding="utf-8")
+            blocked_commit = guard.dispatch({
+                "hookEventName": "PreToolUse",
+                "workspacePaths": [str(ws)],
+                "cwd": str(ws),
+                "toolCall": {
+                    "name": "run_command",
+                    "args": {"CommandLine": "git -C development.kanso commit -m 'docs: forgot index'"},
+                },
+            })
+            self.assertEqual(blocked_commit.get("decision"), "deny")
+            self.assertIn("[PLANS]", blocked_commit.get("reason", ""))
+
 
 if __name__ == "__main__":
     unittest.main()

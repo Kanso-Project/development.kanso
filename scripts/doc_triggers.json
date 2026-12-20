@@ -85,6 +85,11 @@
       "id": "ci-workflows",
       "patterns": [".github/workflows/*.yml", ".github/workflows/*.yaml"],
       "docs": ["docs/AUTOMATION.md"]
+    },
+    {
+      "id": "plan-archive",
+      "patterns": ["plans/*/*/*.md"],
+      "docs": ["plans/INDEX.md"]
     }
   ]
 }
