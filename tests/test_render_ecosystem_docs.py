@@ -80,6 +80,8 @@ def _make_sample_workspace(root: Path, addon_ver: str = "1.2.3") -> None:
         "\tpath = piers/service.kanso.megacloud",
         '[submodule "omega/service.kanso.gatecrasher"]',
         "\tpath = omega/service.kanso.gatecrasher",
+        '[submodule "piers/service.kanso.gatecrasher"]',
+        "\tpath = piers/service.kanso.gatecrasher",
     ]) + "\n"
 
     _init_repo(
@@ -288,7 +290,7 @@ class TestRenderEcosystemDocs(unittest.TestCase):
 
             channels = red.derive_live_channels(ws / "repository.kanso")
             self.assertEqual(channels["plugin.video.kanso"], ("omega", "piers"))
-            self.assertEqual(channels["service.kanso.gatecrasher"], ("omega",))
+            self.assertEqual(channels["service.kanso.gatecrasher"], ("omega", "piers"))
             self.assertEqual(channels["repository.kanso"], ("repo",))
 
     def test_missing_org_profile_file_still_renders_development_kanso_targets(self):
