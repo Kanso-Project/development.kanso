@@ -72,7 +72,7 @@ REPO_METADATA: dict[str, tuple[str, str, list[str]]] = {
     "service.kanso.gatecrasher": (
         "100% pure-Python Gatecrasher HTTP/2 proxy, stdlib DoH resolver, WAL Session Vault & local QR Web UI for Kodi 21/22 (zero external software).",
         PAGES_URL,
-        ["kanso", "kodi", "kodi-addon", "gatecrasher", "http2", "pure-python", "kodi-omega", "kodi-piers"],
+        ["kanso", "kodi", "kodi-addon", "gatecrasher", "http2", "python", "kodi-omega", "kodi-piers"],
     ),
     "service.kanso.megacloud": (
         "Dual-mode MegaCloud/Rabbitstream decryptor (kanso_megacloud Python module + optional :4000 HTTP solver).",
