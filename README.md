@@ -20,7 +20,7 @@ python3 development.kanso/scripts/setup_workspace.py --clone-all
 
 Tips:
 - Use `--protocol ssh` if you push via SSH keys, and `--shallow` (`--depth 1`) for a fast lightweight checkout.
-- `setup_workspace.py` idempotently links `<workspace-root>/AGENTS.md -> development.kanso/WORKSPACE_AGENTS.md` (with automatic copy fallback on Windows) and skips `kanso-project.github.io` unless `--include-pages` is passed.
+- `setup_workspace.py` idempotently links `<workspace-root>/AGENTS.md -> development.kanso/WORKSPACE_AGENTS.md` and `<workspace-root>/.agents -> development.kanso/.agents` (exposing shared skills and portable `PreToolUse`/`Stop` workspace guard hooks with automatic copy fallback on Windows), and skips `kanso-project.github.io` unless `--include-pages` is passed.
 - Machine-specific notes (local test device IPs, Git signing preferences) belong in gitignored `AGENTS.local.md` (never commit machine-local edits to tracked `AGENTS.md` files).
 
 ### Single-Repository Clone

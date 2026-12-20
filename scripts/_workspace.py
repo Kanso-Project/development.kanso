@@ -16,6 +16,7 @@ from pathlib import Path
 GH_ORG = "Kanso-Project"
 CDN_BASE = "https://kanso-project.github.io"
 ROUTER_REL_PATH = "development.kanso/WORKSPACE_AGENTS.md"
+AGENTS_DIR_REL_PATH = "development.kanso/.agents"
 
 
 @dataclass(frozen=True)

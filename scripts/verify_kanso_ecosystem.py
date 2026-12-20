@@ -35,8 +35,10 @@ if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 from _workspace import (  # noqa: E402
+    AGENTS_DIR_REL_PATH,
     ECOSYSTEM_REPO_MAP,
     ECOSYSTEM_REPOS,
+    GH_ORG,
     ROUTER_REL_PATH,
     RepoSpec,
     read_addon_xml_meta,
@@ -75,6 +77,19 @@ _CHANNEL_SUFFIX_RE = re.compile(r"\.(?:omega|piers)\.\d+$")
 _ZIP_REQUIRED_EXCLUDES = ("AGENTS.md", "WORKSPACE_AGENTS.md", "AGENTS.local.md", ".agents", ".gemini")
 _HYGIENE_BASENAMES = frozenset({"changelog.txt", "CHANGELOG.md", "LICENSE", "LICENSE.txt"})
 _MSGCTXT_ID_RE = re.compile(r'^msgctxt\s+"#(\d+)"\s*$')
+_RUN_KEY_RE = re.compile(r"^(\s*(?:-\s*)?)run:\s*(.*)$")
+_ACTION_USES_RE = re.compile(
+    r"uses:\s*(actions/(checkout|setup-python|setup-node|upload-artifact|download-artifact|cache|github-script)@v(\d+))\b"
+)
+_MIN_NODE24_ACTION_MAJOR: dict[str, int] = {
+    "checkout": 6,
+    "setup-python": 6,
+    "setup-node": 6,
+    "upload-artifact": 6,
+    "download-artifact": 6,
+    "cache": 5,
+    "github-script": 8,
+}
 
 _CL_PATTERNS = (
     re.compile(r"^\s*##\s*\[\s*v?(\d+\.\d+\.\d+(?:\.(?:omega|piers)\.\d+)?)\s*\]"),
@@ -132,6 +147,10 @@ def _is_leak_scan_target(rel_path: str) -> bool:
     if rel_path.startswith("plans/") and rel_path.endswith(".md"):
         return True
     if rel_path.startswith(".agents/skills/") and rel_path.endswith(".md"):
+        return True
+    if rel_path.startswith(".agents/hooks/") and rel_path.endswith(".py"):
+        return True
+    if rel_path == ".agents/hooks.json":
         return True
     if rel_path.startswith("profile/") and rel_path.endswith(".md"):
         return True
@@ -568,22 +587,114 @@ def check_zip_exclusion_parity(workspace_root: Path, tracked_map: dict[str, set[
         )
 
 
+def lint_workflow_text(rel_path: str, text: str) -> list[str]:
+    """Check a GitHub Actions workflow YAML for inline ${{ }} in shell run: blocks and Node 20 action majors."""
+    issues: list[str] = []
+    in_run = False
+    run_indent = 0
+    for lineno, line in enumerate(text.splitlines(), 1):
+        stripped = line.lstrip()
+        indent = len(line) - len(stripped)
+        if in_run:
+            if stripped and indent <= run_indent:
+                in_run = False
+            elif "${{" in line:
+                issues.append(
+                    f"[WORKFLOW:run-expr] {rel_path}:{lineno}: inline ${{{{ ... }}}} inside shell run: block (pass via step env:)"
+                )
+        m = _RUN_KEY_RE.match(line)
+        if m:
+            rest = m.group(2).strip()
+            if rest in ("|", "|-", "|+", ">", ">-", ">+"):
+                in_run = True
+                run_indent = indent
+            elif "${{" in rest:
+                issues.append(
+                    f"[WORKFLOW:run-expr] {rel_path}:{lineno}: inline ${{{{ ... }}}} inside shell run: command (pass via step env:)"
+                )
+        u = _ACTION_USES_RE.search(line)
+        if u:
+            full_ref, action_name, major_str = u.group(1), u.group(2), u.group(3)
+            min_maj = _MIN_NODE24_ACTION_MAJOR[action_name]
+            if int(major_str) < min_maj:
+                issues.append(
+                    f"[WORKFLOW:node20] {rel_path}:{lineno}: outdated {full_ref} (upgrade to >= @v{min_maj} for Node 24)"
+                )
+    return issues
+
+
+def check_workflow_hygiene(
+    workspace_root: Path,
+    tracked_map: dict[str, set[str]],
+    report: GateReport,
+    active_repos: set[str] | None = None,
+) -> None:
+    """Advisory audit of GitHub Actions workflows for shell run: expression injection and Node 20 action majors."""
+    for spec in _iter_active_specs(tracked_map, active_repos):
+        repo_dir = workspace_root / spec.name
+        for rel in sorted(tracked_map[spec.name]):
+            if not (rel.startswith(".github/workflows/") and rel.endswith((".yml", ".yaml"))):
+                continue
+            fpath = repo_dir / rel
+            if not fpath.is_file():
+                continue
+            text = fpath.read_text(encoding="utf-8", errors="replace")
+            for issue in lint_workflow_text(f"{spec.name}/{rel}", text):
+                report.warnings.append(issue)
+
+
+def check_unregistered_kanso_repos(workspace_root: Path, report: GateReport) -> None:
+    """Fail if a sibling Git clone pointing at Kanso-Project is missing from _workspace.ECOSYSTEM_REPOS."""
+    org_rx = re.compile(rf"github\.com[:/]{re.escape(GH_ORG)}/", re.IGNORECASE)
+    try:
+        entries = sorted(workspace_root.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return
+    for child in entries:
+        if not child.is_dir() or child.is_symlink():
+            continue
+        if child.name in ECOSYSTEM_REPO_MAP:
+            continue
+        if not (child / ".git").exists():
+            continue
+        rc, remote_url = _git_output(child, "remote", "get-url", "origin")
+        if rc == 0 and org_rx.search(remote_url.strip()):
+            report.failures.append(
+                f"[REGISTRY] Unregistered {GH_ORG} sibling repo '{child.name}' "
+                "is missing from development.kanso/scripts/_workspace.py (ECOSYSTEM_REPOS)"
+            )
+
+
+def _dirs_match_files(src: Path, dst: Path) -> bool:
+    if not (src.is_dir() and dst.is_dir()):
+        return False
+    src_files = {
+        p.relative_to(src).as_posix(): p.read_bytes()
+        for p in sorted(src.rglob("*"))
+        if p.is_file() and "__pycache__" not in p.parts
+    }
+    dst_files = {
+        p.relative_to(dst).as_posix(): p.read_bytes()
+        for p in sorted(dst.rglob("*"))
+        if p.is_file() and "__pycache__" not in p.parts
+    }
+    return src_files == dst_files
+
+
 def check_root_router_wiring(workspace_root: Path, report: GateReport) -> None:
     src = workspace_root / ROUTER_REL_PATH
     dst = workspace_root / "AGENTS.md"
     if not src.is_file():
         report.warnings.append(f"[ROUTER] {ROUTER_REL_PATH} does not exist yet")
-        return
-    if dst.is_symlink():
+    elif dst.is_symlink():
         target = PurePosixPath(os.readlink(dst).replace("\\", "/"))
         if target == PurePosixPath(ROUTER_REL_PATH) and dst.exists():
             report.infos.append(f"[ROUTER] {dst.name} -> {ROUTER_REL_PATH} (symlink ok)")
-            return
-        report.warnings.append(
-            f"[ROUTER] <workspace-root>/AGENTS.md symlink points to {target!s} (expected {ROUTER_REL_PATH})"
-        )
-        return
-    if dst.is_file():
+        else:
+            report.warnings.append(
+                f"[ROUTER] <workspace-root>/AGENTS.md symlink points to {target!s} (expected {ROUTER_REL_PATH})"
+            )
+    elif dst.is_file():
         if dst.read_bytes() == src.read_bytes():
             report.infos.append(f"[ROUTER] {dst.name} matches {ROUTER_REL_PATH} (copy ok)")
         else:
@@ -591,10 +702,36 @@ def check_root_router_wiring(workspace_root: Path, report: GateReport) -> None:
                 "[ROUTER] <workspace-root>/AGENTS.md differs from development.kanso/WORKSPACE_AGENTS.md "
                 "(run setup_workspace.py --force-router)"
             )
+    else:
+        report.warnings.append(
+            "[ROUTER] <workspace-root>/AGENTS.md missing (run python3 development.kanso/scripts/setup_workspace.py)"
+        )
+
+    agents_src = workspace_root / AGENTS_DIR_REL_PATH
+    agents_dst = workspace_root / ".agents"
+    if not agents_src.is_dir():
         return
-    report.warnings.append(
-        "[ROUTER] <workspace-root>/AGENTS.md missing (run python3 development.kanso/scripts/setup_workspace.py)"
-    )
+    if agents_dst.is_symlink():
+        target = PurePosixPath(os.readlink(agents_dst).replace("\\", "/"))
+        if target == PurePosixPath(AGENTS_DIR_REL_PATH) and agents_dst.is_dir():
+            report.infos.append(f"[AGENTS] {agents_dst.name} -> {AGENTS_DIR_REL_PATH} (symlink ok)")
+        else:
+            report.warnings.append(
+                f"[AGENTS] <workspace-root>/.agents symlink points to {target!s} (expected {AGENTS_DIR_REL_PATH})"
+            )
+    elif agents_dst.is_dir():
+        if _dirs_match_files(agents_src, agents_dst):
+            report.infos.append(f"[AGENTS] {agents_dst.name} matches {AGENTS_DIR_REL_PATH} (copy ok)")
+        else:
+            report.warnings.append(
+                "[AGENTS] <workspace-root>/.agents differs from development.kanso/.agents "
+                "(run setup_workspace.py --force-router)"
+            )
+    else:
+        report.warnings.append(
+            "[AGENTS] <workspace-root>/.agents missing — shared Kanso skills & hooks inactive "
+            "(run python3 development.kanso/scripts/setup_workspace.py)"
+        )
 
 
 def audit_strings_po(
@@ -727,11 +864,13 @@ def run_static_gates(workspace_root: Path, repo_filter: set[str] | None = None) 
     check_licenses(workspace_root, tracked_map, report, active_repos=active_repos)
     check_skill_frontmatter(workspace_root, tracked_map, report, active_repos=active_repos)
     check_text_file_hygiene(workspace_root, tracked_map, report, active_repos=active_repos)
+    check_workflow_hygiene(workspace_root, tracked_map, report, active_repos=active_repos)
 
     gov_repos = {"development.kanso", ".github", "repository.kanso"}
     addon_repos = {s.name for s in ECOSYSTEM_REPOS if s.has_addon_xml}
 
     if active_repos is None:
+        check_unregistered_kanso_repos(workspace_root, report)
         check_channel_matrix(workspace_root, tracked_map, report)
         check_rendered_ecosystem_docs(workspace_root, tracked_map, report)
         check_zip_exclusion_parity(workspace_root, tracked_map, report)

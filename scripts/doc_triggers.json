@@ -58,8 +58,8 @@
     },
     {
       "id": "agent-skills",
-      "patterns": [".agents/skills/**"],
-      "docs": ["AGENTS.md", "docs/README.md"]
+      "patterns": [".agents/skills/**", ".agents/hooks/**", ".agents/hooks.json"],
+      "docs": ["AGENTS.md", "docs/README.md", "docs/AUTOMATION.md"]
     },
     {
       "id": "kodi-skins",

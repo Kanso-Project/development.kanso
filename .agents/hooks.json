@@ -1,0 +1,23 @@
+{
+  "kanso-workspace-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 hooks/guard.py",
+            "timeout": 25
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 hooks/guard.py",
+        "timeout": 25
+      }
+    ]
+  }
+}

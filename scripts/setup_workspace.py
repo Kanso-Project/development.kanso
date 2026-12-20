@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Bootstrap and maintain a portable Kanso-Project multi-repo workspace.
 
-Default mode wires ``<workspace-root>/AGENTS.md -> development.kanso/WORKSPACE_AGENTS.md``
-(relative symlink on POSIX; copy fallback on Windows or symlink OSError).
+Default mode wires:
+  - ``<workspace-root>/AGENTS.md -> development.kanso/WORKSPACE_AGENTS.md``
+  - ``<workspace-root>/.agents -> development.kanso/.agents`` (shared skills & lifecycle guard hooks)
+(relative symlinks on POSIX; copy fallback on Windows or symlink OSError).
 
 Pass ``--clone-all`` to clone all missing sibling repositories into
 ``<workspace-root>/<repo>`` without mutating existing directories.
@@ -21,9 +23,16 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-from _workspace import ECOSYSTEM_REPOS, ROUTER_REL_PATH, clone_url, resolve_workspace_root  # noqa: E402
+from _workspace import (  # noqa: E402
+    AGENTS_DIR_REL_PATH,
+    ECOSYSTEM_REPOS,
+    ROUTER_REL_PATH,
+    clone_url,
+    resolve_workspace_root,
+)
 
 EXPECTED_ROUTER_TARGET = PurePosixPath(ROUTER_REL_PATH)
+EXPECTED_AGENTS_TARGET = PurePosixPath(AGENTS_DIR_REL_PATH)
 
 
 def _normalize_link_target(raw_target: str) -> PurePosixPath:
@@ -98,6 +107,87 @@ def wire_workspace_router(
     except OSError:
         pass
     return True, f"wired copy fallback {dst.name} <- {ROUTER_REL_PATH}"
+
+
+def _tree_snapshot(root: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(root).as_posix(): p.read_bytes()
+        for p in sorted(root.rglob("*"))
+        if p.is_file() and "__pycache__" not in p.parts
+    }
+
+
+def wire_workspace_agents(
+    workspace_root: Path,
+    *,
+    force: bool = False,
+    dry_run: bool = False,
+    use_copy_fallback: bool | None = None,
+) -> tuple[bool, str]:
+    """Idempotently wire ``<workspace-root>/.agents`` to ``development.kanso/.agents``.
+
+    Exposes shared Kanso skills (``skills/``) and portable lifecycle guard hooks
+    (``hooks.json`` + ``hooks/guard.py``) at the workspace root without modifying
+    any machine-local user profile config.
+    """
+    src = workspace_root / EXPECTED_AGENTS_TARGET
+    dst = workspace_root / ".agents"
+
+    if not src.is_dir():
+        return True, f"skipped .agents wiring ({AGENTS_DIR_REL_PATH} not present)"
+
+    if dst.is_symlink():
+        current_target = _normalize_link_target(os.readlink(dst))
+        if current_target == EXPECTED_AGENTS_TARGET and dst.is_dir():
+            return True, f"agents dir already wired (symlink -> {AGENTS_DIR_REL_PATH})"
+        reason = "dangling symlink" if not dst.exists() else f"symlink points to {current_target!s}"
+        if not force:
+            return (
+                False,
+                f"Refusing to overwrite existing {dst} ({reason}; expected {AGENTS_DIR_REL_PATH}). "
+                "Re-run with --force-router to replace it.",
+            )
+        if dry_run:
+            return True, f"[dry-run] would replace {reason} at {dst} -> {AGENTS_DIR_REL_PATH}"
+        dst.unlink()
+    elif dst.exists():
+        if not dst.is_dir():
+            if not force:
+                return (
+                    False,
+                    f"Refusing to overwrite non-directory file at {dst}. Re-run with --force-router.",
+                )
+            if dry_run:
+                return True, f"[dry-run] would replace file at {dst} -> {AGENTS_DIR_REL_PATH}"
+            dst.unlink()
+        elif _tree_snapshot(dst) == _tree_snapshot(src):
+            if not force:
+                return True, f"agents dir already wired (byte-identical copy of {AGENTS_DIR_REL_PATH})"
+            if dry_run:
+                return True, f"[dry-run] would replace byte-identical copy at {dst} -> {AGENTS_DIR_REL_PATH}"
+            shutil.rmtree(dst)
+        else:
+            if not force:
+                return (
+                    False,
+                    f"Refusing to overwrite diverged directory at {dst}. Re-run with --force-router.",
+                )
+            if dry_run:
+                return True, f"[dry-run] would overwrite diverged directory at {dst} -> {AGENTS_DIR_REL_PATH}"
+            shutil.rmtree(dst)
+    elif dry_run:
+        return True, f"[dry-run] would wire {dst} -> {AGENTS_DIR_REL_PATH}"
+
+    prefer_copy = (os.name == "nt") if use_copy_fallback is None else bool(use_copy_fallback)
+    if not prefer_copy:
+        try:
+            os.symlink(AGENTS_DIR_REL_PATH, dst, target_is_directory=True)
+            return True, f"wired symlink {dst.name} -> {AGENTS_DIR_REL_PATH}"
+        except OSError:
+            pass
+
+    shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    return True, f"wired copy fallback {dst.name} <- {AGENTS_DIR_REL_PATH}"
 
 
 def clone_missing_repos(
@@ -206,6 +296,17 @@ def main(argv: list[str] | None = None) -> int:
     prefix = "[OK]" if ok else "[ERROR]"
     print(f"{prefix} {msg}", file=stream)
     exit_code = 0 if ok else 1
+
+    a_ok, a_msg = wire_workspace_agents(
+        workspace_root,
+        force=args.force_router,
+        dry_run=args.dry_run,
+    )
+    a_stream = sys.stdout if a_ok else sys.stderr
+    a_prefix = "[OK]" if a_ok else "[ERROR]"
+    print(f"{a_prefix} {a_msg}", file=a_stream)
+    if not a_ok:
+        exit_code = 1
 
     if args.clone_all:
         summary = clone_missing_repos(

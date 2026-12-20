@@ -8,11 +8,12 @@
 
 ## Expected Sibling Workspace Layout
 
-`<workspace-root>/` is a plain non-Git parent directory containing `AGENTS.md` (relative symlink `AGENTS.md -> development.kanso/WORKSPACE_AGENTS.md` wired by `setup_workspace.py`) alongside sibling Kanso-Project clones:
+`<workspace-root>/` is a plain non-Git parent directory containing `AGENTS.md` (`AGENTS.md -> development.kanso/WORKSPACE_AGENTS.md`) and `.agents/` (`.agents -> development.kanso/.agents`, activating all shared Kanso skills and portable lifecycle guard hooks) wired by `setup_workspace.py`, alongside sibling Kanso-Project clones:
 
 ```text
 <workspace-root>/
 ├── AGENTS.md -> development.kanso/WORKSPACE_AGENTS.md
+├── .agents -> development.kanso/.agents     # shared skills & PreToolUse/Stop guard hooks
 ├── AGENTS.local.md                          # optional, untracked machine-local notes
 ├── development.kanso/                       # public governance, docs, scripts, plans, skills
 ├── .github/                                 # org profile & reusable CI/release workflows
