@@ -25,7 +25,7 @@ Because Kodi spawns isolated `CPythonInvoker` interpreters per plugin execution 
 ## 3. Local Solver Daemons & Auxiliary Add-ons
 
 - **`service.kanso.megacloud`:** Exposes local HTTP resolver on `127.0.0.1:4000` for Megacloud/Vidcloud embeds.
-- **`service.kanso.flaresolverr`:** Exposes local headless FlareSolverr endpoint; callers pass `'returnOnlyCookies': False`.
+- **`service.kanso.gatecrasher`:** Exposes local headless Gatecrasher (FlareSolverr) endpoint; callers pass `'returnOnlyCookies': False`.
 - **`context.kanso`:** Resolves `ListItem.Property(...)` / `DBID` / plugin URLs on Home widgets and `MyVideoNav`, dispatching `ActivateWindow(Videos,...,return)` on Home widgets, `Container.Update(...)` inside `MyVideoNav`, and `RunPlugin(...)` for modals.
 - **`metadata.anime.kanso`:** Consumes AniList + `database.anime.kanso` mappings to populate Kodi's native video library.
 - **`resource.images.studios.kanso.{coloured,white}`:** Consumed by Kodi skins via `type="studios"` when `InfoTagVideo.setStudios()` supplies the normalized primary studio name.

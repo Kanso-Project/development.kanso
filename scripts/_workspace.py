@@ -113,15 +113,15 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         doc_rel="README.md",
     ),
     RepoSpec(
-        name="service.kanso.flaresolverr",
+        name="service.kanso.gatecrasher",
         channels=("omega",),
         kind="addon",
         has_addon_xml=True,
         verify_order=25,
         tier="Tier 1",
         profile_type="Solver Service",
-        summary="Experimental Linux-only headless FlareSolverr Proof of Concept (NOT RECOMMENDED FOR PRODUCTION USE)",
-        profile_summary="Experimental Linux-only headless FlareSolverr Proof of Concept. Available for reference, NOT RECOMMENDED FOR PRODUCTION USE",
+        summary="Experimental Linux-only headless Gatecrasher (FlareSolverr) Proof of Concept (NOT RECOMMENDED FOR PRODUCTION USE)",
+        profile_summary="Experimental Linux-only headless Gatecrasher (FlareSolverr) Proof of Concept. Available for reference, NOT RECOMMENDED FOR PRODUCTION USE",
         doc_rel="docs/README.md",
     ),
     RepoSpec(

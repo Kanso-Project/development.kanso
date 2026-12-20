@@ -75,7 +75,7 @@ ADDON_SPECS: dict[str, dict] = {
         "news_style": "autowidget",
         "code_paths": ("resources/", "tests/", "service.py", "main.py"),
     },
-    "service.kanso.flaresolverr": {
+    "service.kanso.gatecrasher": {
         "order": 25,
         "channels": ("omega",),
         "branch_per_channel": False,

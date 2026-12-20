@@ -41,7 +41,7 @@ class TestSyncGithubOrg(unittest.TestCase):
         dev_desc = sgo.REPO_METADATA["development.kanso"][0]
         self.assertIn("Public", dev_desc)
         self.assertNotIn("pri" + "vate", dev_desc.lower())
-        fs_desc = sgo.REPO_METADATA["service.kanso.flaresolverr"][0]
+        fs_desc = sgo.REPO_METADATA["service.kanso.gatecrasher"][0]
         self.assertIn("Experimental", fs_desc)
         self.assertIn("PoC", fs_desc)
 

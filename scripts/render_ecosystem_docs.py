@@ -62,7 +62,7 @@ _DEV_README_ORDER = (
     "service.subtitles.kanso",
     "metadata.anime.kanso",
     "service.kanso.megacloud",
-    "service.kanso.flaresolverr",
+    "service.kanso.gatecrasher",
     "plugin.video.kanso",
 )
 
@@ -75,7 +75,7 @@ _WORKSPACE_AGENTS_ORDER = (
     "service.subtitles.kanso",
     "metadata.anime.kanso",
     "service.kanso.megacloud",
-    "service.kanso.flaresolverr",
+    "service.kanso.gatecrasher",
     "repository.kanso",
     "resource.images.studios.kanso.coloured",
     "resource.images.studios.kanso.white",
@@ -97,7 +97,7 @@ _ORG_PROFILE_ORDER = (
     "service.subtitles.kanso",
     "metadata.anime.kanso",
     "service.kanso.megacloud",
-    "service.kanso.flaresolverr",
+    "service.kanso.gatecrasher",
     "database.anime.kanso",
     "development.kanso",
 )

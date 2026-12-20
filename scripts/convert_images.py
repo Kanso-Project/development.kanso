@@ -51,7 +51,7 @@ def main() -> int:
         "icon_service.jpeg",
         [
             os.path.join(KANSO_ROOT, "service.kanso", "icon.png"),
-            os.path.join(KANSO_ROOT, "service.kanso.flaresolverr", "icon.png"),
+            os.path.join(KANSO_ROOT, "service.kanso.gatecrasher", "icon.png"),
             os.path.join(KANSO_ROOT, "service.kanso.megacloud", "icon.png"),
         ],
         (256, 256),

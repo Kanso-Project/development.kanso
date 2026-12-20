@@ -60,7 +60,7 @@ _OTAKU_ADDON_IDS = frozenset({
     'service.subtitles.kanso',
     'service.kanso',
     'service.kanso.megacloud',
-    'service.kanso.flaresolverr',
+    'service.kanso.gatecrasher',
     'metadata.anime.kanso',
     'repository.kanso',
 })

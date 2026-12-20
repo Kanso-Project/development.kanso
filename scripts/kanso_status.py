@@ -108,7 +108,7 @@ def collect_status(kanso_root: str = KANSO_ROOT, include_cdn: bool = False) -> l
         for ch in channels:
             branch_ver = (
                 _xml_version_from_ref(repo_dir, ch, xml_rel)
-                if ch in ("omega", "piers") and name not in ("metadata.anime.kanso", "service.kanso.flaresolverr")
+                if ch in ("omega", "piers") and name not in ("metadata.anime.kanso", "service.kanso.gatecrasher")
                 else main_ver
             )
             pin_path = os.path.join(repo_kanso_dir, ch, name, "addon.xml")

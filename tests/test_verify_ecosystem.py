@@ -264,8 +264,8 @@ class TestChannelMatrixSkillsLicensesAndStrings(unittest.TestCase):
                 "\tpath = omega/plugin.video.kanso",
                 '[submodule "piers/plugin.video.kanso"]',
                 "\tpath = piers/plugin.video.kanso",
-                '[submodule "omega/service.kanso.flaresolverr"]',
-                "\tpath = omega/service.kanso.flaresolverr",
+                '[submodule "omega/service.kanso.gatecrasher"]',
+                "\tpath = omega/service.kanso.gatecrasher",
             ]) + "\n"
             _init_git_repo(
                 rk,
@@ -285,7 +285,7 @@ class TestChannelMatrixSkillsLicensesAndStrings(unittest.TestCase):
                         "| `resource.images.studios.kanso.coloured` | `repo` |",
                         "| `resource.images.studios.kanso.white` | `repo` |",
                         "| `plugin.video.kanso` | `omega`, `piers` |",
-                        "| `service.kanso.flaresolverr` | `omega` |",
+                        "| `service.kanso.gatecrasher` | `omega` |",
                     ]) + "\n",
                 },
             )
@@ -300,7 +300,7 @@ class TestChannelMatrixSkillsLicensesAndStrings(unittest.TestCase):
                         "| **[resource.images.studios.kanso.coloured](https://example.com)** | `repo` |",
                         "| **[resource.images.studios.kanso.white](https://example.com)** | `repo` |",
                         "| **[plugin.video.kanso](https://example.com)** | `omega` |",  # intentionally missing piers!
-                        "| **[service.kanso.flaresolverr](https://example.com)** | `omega` |",
+                        "| **[service.kanso.gatecrasher](https://example.com)** | `omega` |",
                     ]) + "\n",
                 },
             )

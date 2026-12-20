@@ -69,10 +69,10 @@ REPO_METADATA: dict[str, tuple[str, str, list[str]]] = {
         PAGES_URL,
         ["kanso", "kodi", "kodi-addon", "anime", "metadata-scraper", "kodi-omega", "kodi-piers"],
     ),
-    "service.kanso.flaresolverr": (
-        "Experimental Linux-only FlareSolverr Kodi service PoC (not recommended for Android TV production).",
+    "service.kanso.gatecrasher": (
+        "Experimental Linux-only Gatecrasher (FlareSolverr) Kodi service PoC (not recommended for Android TV production).",
         PAGES_URL,
-        ["kanso", "kodi", "kodi-addon", "flaresolverr", "kodi-omega"],
+        ["kanso", "kodi", "kodi-addon", "flaresolverr", "gatecrasher", "kodi-omega"],
     ),
     "service.kanso.megacloud": (
         "Dual-mode MegaCloud/Rabbitstream decryptor (kanso_megacloud Python module + optional :4000 HTTP solver).",
