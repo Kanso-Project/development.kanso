@@ -26,7 +26,7 @@
 ├── service.subtitles.kanso/                 # native VideoOSD subtitle service
 ├── metadata.anime.kanso/                    # Kodi library TV/Movie anime scraper
 ├── service.kanso.megacloud/                 # dual-mode MegaCloud decryptor
-├── service.kanso.gatecrasher/               # cross-OS pure-Python /v1 proxy, Session Vault & CDP/Web UI
+├── service.kanso.gatecrasher/               # 100% pure-Python HTTP/2 /v1 proxy, DoH, Session Vault & QR Web UI
 ├── resource.images.studios.kanso.coloured/  # coloured studio logo pack
 ├── resource.images.studios.kanso.white/     # monochrome white studio logo pack
 └── kanso-project.github.io/                 # optional read-only Pages CDN mirror

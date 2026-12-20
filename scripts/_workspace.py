@@ -120,8 +120,8 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         verify_order=25,
         tier="Tier 1",
         profile_type="Service + Module",
-        summary="Cross-OS pure-Python Gatecrasher HTTP proxy, guarded curl_cffi transport, WAL Session Vault, desktop CDP helper & Web UI",
-        profile_summary="Cross-OS pure-Python /v1 proxy, guarded curl_cffi transport, WAL Session Vault, desktop CDP helper & local QR Web UI",
+        summary="Self-contained pure-Python HTTP/2 proxy, DoH resolver, WAL Session Vault & local QR Web UI (zero external software)",
+        profile_summary="100% pure-Python HTTP/2 /v1 proxy, stdlib DoH, WAL Session Vault & local QR Web UI",
         doc_rel="docs/README.md",
     ),
     RepoSpec(

@@ -58,7 +58,7 @@ Gemini CLI users can auto-load every repository's existing `AGENTS.md` (no dupli
 | **Tier 1** | [`service.subtitles.kanso`](https://github.com/Kanso-Project/service.subtitles.kanso) | `omega` · `piers` | Native Kodi VideoOSD subtitle bridge across 8 anime subtitle providers (`xbmc.subtitle.module`) |
 | **Tier 1** | [`metadata.anime.kanso`](https://github.com/Kanso-Project/metadata.anime.kanso) | `omega` · `piers` | Kodi TV/Movie anime library metadata scraper backed by `database.anime.kanso` — Alpha Phase (`xbmc.metadata.scraper.tvshows`, `xbmc.metadata.scraper.movies`) |
 | **Tier 1** | [`service.kanso.megacloud`](https://github.com/Kanso-Project/service.kanso.megacloud) | `omega` · `piers` | Dual-mode MegaCloud/Rabbitstream decryptor (`kanso_megacloud` + optional `:4000` daemon) (`xbmc.service`, `xbmc.python.script`, `xbmc.python.module`) |
-| **Tier 1** | [`service.kanso.gatecrasher`](https://github.com/Kanso-Project/service.kanso.gatecrasher) | `omega` · `piers` | Cross-OS pure-Python Gatecrasher HTTP proxy, guarded curl_cffi transport, WAL Session Vault, desktop CDP helper & Web UI (`xbmc.service`, `xbmc.python.script`, `xbmc.python.module`) |
+| **Tier 1** | [`service.kanso.gatecrasher`](https://github.com/Kanso-Project/service.kanso.gatecrasher) | `omega` · `piers` | Self-contained pure-Python HTTP/2 proxy, DoH resolver, WAL Session Vault & local QR Web UI (zero external software) (`xbmc.service`, `xbmc.python.script`, `xbmc.python.module`) |
 | **Tier 2** | [`plugin.video.kanso`](https://github.com/Kanso-Project/plugin.video.kanso) | `omega` · `piers` | Flagship anime streaming, Discover Hub, Zero-Wait SmartPlay & multi-tracker watchlist add-on (`xbmc.python.pluginsource`) |
 <!-- ECOSYSTEM-CATALOG:END -->
 

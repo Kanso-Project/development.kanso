@@ -70,9 +70,9 @@ REPO_METADATA: dict[str, tuple[str, str, list[str]]] = {
         ["kanso", "kodi", "kodi-addon", "anime", "metadata-scraper", "kodi-omega", "kodi-piers"],
     ),
     "service.kanso.gatecrasher": (
-        "Cross-OS pure-Python Gatecrasher HTTP proxy, guarded curl_cffi transport, WAL Session Vault, desktop CDP helper & local QR Web UI for Kodi 21/22.",
+        "100% pure-Python Gatecrasher HTTP/2 proxy, stdlib DoH resolver, WAL Session Vault & local QR Web UI for Kodi 21/22 (zero external software).",
         PAGES_URL,
-        ["kanso", "kodi", "kodi-addon", "gatecrasher", "curl-cffi", "kodi-omega", "kodi-piers"],
+        ["kanso", "kodi", "kodi-addon", "gatecrasher", "http2", "pure-python", "kodi-omega", "kodi-piers"],
     ),
     "service.kanso.megacloud": (
         "Dual-mode MegaCloud/Rabbitstream decryptor (kanso_megacloud Python module + optional :4000 HTTP solver).",

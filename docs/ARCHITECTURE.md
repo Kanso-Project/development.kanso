@@ -15,7 +15,7 @@ Every component lives in its own single-purpose GitHub repository under `https:/
 ├── resource.images.studios.kanso.coloured/ # kodi.resource.images (coloured studio logos)
 ├── resource.images.studios.kanso.white/    # kodi.resource.images (monochrome white studio logos)
 ├── plugin.autowidget.kanso/                # Dynamic Kodi 21/22 widget engine (LGPL-3.0-or-later)
-├── service.kanso.gatecrasher/              # Cross-OS pure-Python kanso_gatecrasher module, :8191 proxy, Session Vault & CDP/Web UI
+├── service.kanso.gatecrasher/              # 100% pure-Python HTTP/2 kanso_gatecrasher module, :8191 proxy, DoH, Session Vault & QR Web UI
 ├── service.kanso.megacloud/                # Dual-mode kanso_megacloud module + optional :4000 daemon
 ├── metadata.anime.kanso/                   # xbmc.metadata.scraper.tvshows + movies (v2.1.0)
 ├── service.kanso/                          # xbmc.service + xbmc.python.module (kanso_service)
