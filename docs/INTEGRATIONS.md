@@ -26,6 +26,7 @@ Because Kodi spawns isolated `CPythonInvoker` interpreters per plugin execution 
 
 - **`service.kanso.megacloud`:** Exposes local HTTP resolver on `127.0.0.1:4000` for Megacloud/Vidcloud embeds.
 - **`service.kanso.gatecrasher`:** Provides both in-process `kanso_gatecrasher` module and local `:8191` `/v1` HTTP proxy (backed by bundled pure-Python HTTP/2, stdlib DoH, WAL Session Vault, and local QR Web UI with zero external software); HTTP callers pass `'returnOnlyCookies': False`.
+- **`gatecrasher-webext`:** Manifest V3 Firefox (Desktop & Android, self-hosted AMO-signed XPI via `updates.json`) and Chrome companion extension pushing active-tab browser cookies, User-Agent, and Client Hints directly to `service.kanso.gatecrasher`'s `/api/v1/tokens/import` endpoint.
 - **`context.kanso`:** Resolves `ListItem.Property(...)` / `DBID` / plugin URLs on Home widgets and `MyVideoNav`, dispatching `ActivateWindow(Videos,...,return)` on Home widgets, `Container.Update(...)` inside `MyVideoNav`, and `RunPlugin(...)` for modals.
 - **`metadata.anime.kanso`:** Consumes AniList + `database.anime.kanso` mappings to populate Kodi's native video library.
 - **`resource.images.studios.kanso.{coloured,white}`:** Consumed by Kodi skins via `type="studios"` when `InfoTagVideo.setStudios()` supplies the normalized primary studio name.

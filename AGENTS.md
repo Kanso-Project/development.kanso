@@ -28,19 +28,20 @@ python3 development.kanso/scripts/audit_onn_logs.py --host "$KANSO_LOG_HOST" --j
 
 ## 1. Repository Catalog & Acyclic Dependency Graph
 
-All 16 repositories live as siblings under `<workspace-root>/`:
+All 17 repositories live as siblings under `<workspace-root>/`:
 
 | Repository | Channel(s) | Kind & Key Extensions / Role |
 | :--- | :--- | :--- |
 | `development.kanso` | — | Public governance, cross-repo docs, verification/release scripts, artwork, shared skills |
 | `.github` | — | Org profile, reusable Kodi CI/release workflows, community health templates |
 | `kanso-project.github.io` | — | Auto-deployed GitHub Pages CDN (`repo/`, `omega/`, `piers/` SHA-256 manifests) — read-only locally |
-| `database.anime.kanso` | — | Automated 14-source anime mapping/metadata SQLite pipeline (`anime_mappings.db`, slim `v2.9` `anime_metadata.db`) |
+| `database.anime.kanso` | — | Automated 15-source anime mapping/metadata SQLite pipeline (`anime_mappings.db`, slim `v2.9` `anime_metadata.db`) |
 | `repository.kanso` | `repo` | `xbmc.addon.repository` (`v2.0.0`) routing Kodi 21 (`omega`) & Kodi 22 (`piers`) |
 | `resource.images.studios.kanso.coloured` | `repo` | `kodi.resource.images` (`type="studios"`) coloured studio logos |
 | `resource.images.studios.kanso.white` | `repo` | `kodi.resource.images` (`type="studios"`) monochrome white studio logos |
 | `plugin.autowidget.kanso` | `omega`, `piers` | `xbmc.python.pluginsource` + `xbmc.service` + `kodi.context.item` (LGPL-3.0-or-later, adopted from `drinfernoo/plugin.program.autowidget`) |
 | `service.kanso.gatecrasher` | `omega`, `piers` | Three-mode 100% pure-Python `xbmc.service` + `xbmc.python.script` + `xbmc.python.module` (`kanso_gatecrasher`, bundled HTTP/2, stdlib DoH, WAL Session Vault, local QR Web UI) |
+| `gatecrasher-webext` | — | Manifest V3 Firefox (Desktop & Android, AMO-signed XPI) & Chrome (CRX3/unpacked) companion extension syncing browser sessions to `service.kanso.gatecrasher` |
 | `service.kanso.megacloud` | `omega`, `piers` | `xbmc.service` + `xbmc.python.script` + `xbmc.python.module` (`kanso_megacloud` + optional `:4000` HTTP solver) |
 | `metadata.anime.kanso` | `omega`, `piers` | `xbmc.metadata.scraper.tvshows` + `xbmc.metadata.scraper.movies` Kodi library scraper |
 | `service.kanso` | `omega`, `piers` | `xbmc.service` + `xbmc.python.module` (`kanso_service`, 10 AST-enforced zero-plugin leaf modules, 4-way `SettingsRouter`, `content_sha256` DB sync) |

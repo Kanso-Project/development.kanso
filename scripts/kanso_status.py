@@ -50,6 +50,16 @@ def _xml_version_from_ref(repo_dir: str, ref: str, xml_rel: str = "addon.xml") -
         return "ERR"
 
 
+def _json_version_from_file(path: str) -> str:
+    if not os.path.isfile(path):
+        return "-"
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return str(json.load(fh).get("version") or "-")
+    except (OSError, json.JSONDecodeError, AttributeError):
+        return "ERR"
+
+
 def _xml_version_from_file(path: str) -> str:
     if not os.path.isfile(path):
         return "-"
@@ -102,6 +112,10 @@ def collect_status(kanso_root: str = KANSO_ROOT, include_cdn: bool = False) -> l
 
         xml_rel = "repo/repository.kanso/addon.xml" if name == "repository.kanso" else "addon.xml"
         main_ver = _xml_version_from_file(os.path.join(repo_dir, xml_rel))
+        if main_ver == "-":
+            manifest_path = os.path.join(repo_dir, "src", "manifest.base.json")
+            if os.path.isfile(manifest_path):
+                main_ver = _json_version_from_file(manifest_path)
 
         ch_info: dict[str, dict[str, str]] = {}
         drift_flags: list[str] = []

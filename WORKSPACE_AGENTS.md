@@ -27,6 +27,7 @@
 ├── metadata.anime.kanso/                    # Kodi library TV/Movie anime scraper
 ├── service.kanso.megacloud/                 # dual-mode MegaCloud decryptor
 ├── service.kanso.gatecrasher/               # 100% pure-Python HTTP/2 /v1 proxy, DoH, Session Vault & QR Web UI
+├── gatecrasher-webext/                      # MV3 Firefox & Chrome companion extension for Gatecrasher
 ├── resource.images.studios.kanso.coloured/  # coloured studio logo pack
 ├── resource.images.studios.kanso.white/     # monochrome white studio logo pack
 └── kanso-project.github.io/                 # optional read-only Pages CDN mirror
@@ -93,6 +94,7 @@ python3 development.kanso/scripts/audit_onn_logs.py --host "$KANSO_LOG_HOST" --j
 | `metadata.anime.kanso` | `omega`, `piers` | `metadata.anime.kanso/AGENTS.md` ([GitHub](https://github.com/Kanso-Project/metadata.anime.kanso/blob/main/AGENTS.md)) · `metadata.anime.kanso/docs/README.md` ([GitHub](https://github.com/Kanso-Project/metadata.anime.kanso/blob/main/docs/README.md)) |
 | `service.kanso.megacloud` | `omega`, `piers` | `service.kanso.megacloud/AGENTS.md` ([GitHub](https://github.com/Kanso-Project/service.kanso.megacloud/blob/main/AGENTS.md)) · `service.kanso.megacloud/docs/README.md` ([GitHub](https://github.com/Kanso-Project/service.kanso.megacloud/blob/main/docs/README.md)) |
 | `service.kanso.gatecrasher` | `omega`, `piers` | `service.kanso.gatecrasher/AGENTS.md` ([GitHub](https://github.com/Kanso-Project/service.kanso.gatecrasher/blob/main/AGENTS.md)) · `service.kanso.gatecrasher/docs/README.md` ([GitHub](https://github.com/Kanso-Project/service.kanso.gatecrasher/blob/main/docs/README.md)) |
+| `gatecrasher-webext` | WebExt Releases | `gatecrasher-webext/AGENTS.md` ([GitHub](https://github.com/Kanso-Project/gatecrasher-webext/blob/main/AGENTS.md)) · `gatecrasher-webext/README.md` ([GitHub](https://github.com/Kanso-Project/gatecrasher-webext/blob/main/README.md)) |
 | `repository.kanso` | `repo` (aggregator) | `repository.kanso/AGENTS.md` ([GitHub](https://github.com/Kanso-Project/repository.kanso/blob/main/AGENTS.md)) · `repository.kanso/docs/README.md` ([GitHub](https://github.com/Kanso-Project/repository.kanso/blob/main/docs/README.md)) |
 | `resource.images.studios.kanso.coloured` | `repo` | `resource.images.studios.kanso.coloured/AGENTS.md` ([GitHub](https://github.com/Kanso-Project/resource.images.studios.kanso.coloured/blob/main/AGENTS.md)) · `resource.images.studios.kanso.coloured/docs/README.md` ([GitHub](https://github.com/Kanso-Project/resource.images.studios.kanso.coloured/blob/main/docs/README.md)) |
 | `resource.images.studios.kanso.white` | `repo` | `resource.images.studios.kanso.white/AGENTS.md` ([GitHub](https://github.com/Kanso-Project/resource.images.studios.kanso.white/blob/main/AGENTS.md)) · `resource.images.studios.kanso.white/docs/README.md` ([GitHub](https://github.com/Kanso-Project/resource.images.studios.kanso.white/blob/main/docs/README.md)) |

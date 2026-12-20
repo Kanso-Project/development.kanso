@@ -125,6 +125,18 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
         doc_rel="docs/README.md",
     ),
     RepoSpec(
+        name="gatecrasher-webext",
+        channels=(),
+        kind="webext",
+        verify_order=26,
+        tier="Companion",
+        profile_type="Browser Extension",
+        summary="Manifest V3 Firefox & Chrome companion extension for 1-click session sync to `service.kanso.gatecrasher` (AMO-signed XPI & CRX3)",
+        profile_summary="Manifest V3 Firefox &amp; Chrome companion extension for 1-click session sync to `service.kanso.gatecrasher`",
+        doc_rel="README.md",
+        channel_label="WebExt Releases",
+    ),
+    RepoSpec(
         name="service.kanso.megacloud",
         channels=("omega", "piers"),
         kind="addon",

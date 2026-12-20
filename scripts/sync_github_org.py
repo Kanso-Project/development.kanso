@@ -74,6 +74,11 @@ REPO_METADATA: dict[str, tuple[str, str, list[str]]] = {
         PAGES_URL,
         ["kanso", "kodi", "kodi-addon", "gatecrasher", "http2", "python", "kodi-omega", "kodi-piers"],
     ),
+    "gatecrasher-webext": (
+        "Manifest V3 Firefox (Desktop & Android) and Chrome companion extension for 1-click session sync to Kanso Gatecrasher.",
+        PAGES_URL,
+        ["kanso", "kodi", "gatecrasher", "webextension", "firefox-extension", "chrome-extension", "manifest-v3"],
+    ),
     "service.kanso.megacloud": (
         "Dual-mode MegaCloud/Rabbitstream decryptor (kanso_megacloud Python module + optional :4000 HTTP solver).",
         PAGES_URL,
@@ -208,7 +213,7 @@ def sync_secret_scanning(*, dry_run: bool = False, runner=None) -> bool:
             f"(may be governed by Code Security Configurations): {org_err}"
         )
 
-    # 2. Per-repo enforcement across all 16 public repositories
+    # 2. Per-repo enforcement across all registered public repositories
     all_ok = True
     repo_payload = json.dumps(REPO_SECURITY_PAYLOAD)
     for spec in ECOSYSTEM_REPOS:
@@ -251,7 +256,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--sync-security",
         action="store_true",
-        help="Enable GitHub Secret Scanning and Push Protection org-wide and on all 16 public repositories.",
+        help="Enable GitHub Secret Scanning and Push Protection org-wide and on all registered public repositories.",
     )
     parser.add_argument(
         "--only-security",

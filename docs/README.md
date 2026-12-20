@@ -9,7 +9,7 @@ Central workspace documentation for the **Kanso-Project** Kodi 20 / 21 / 22 ecos
 | Document | Purpose |
 |---|---|
 | [AGENTS.md](../AGENTS.md) | Authoritative cross-repo engineering invariants, Kodi naming & SWIG rules, and release mandates. |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | 12-repo topology, acyclic dependency DAG, and 100% GitHub-native hosting model. |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 17-repo topology, acyclic dependency DAG, and 100% GitHub-native hosting model. |
 | [KODI_STANDARDS.md](KODI_STANDARDS.md) | Official Kodi Wiki (`Add-on structure`, `Add-on rules`, `About Add-ons`), `xbmc/AddonInfo.cpp`, and `kodi-addon-checker` standards. |
 | [INTEGRATIONS.md](INTEGRATIONS.md) | Cross-repo IPC (`kanso.*` window properties, `KANSO_METRIC`), 3-way settings epochs, local solvers, and `database.anime.kanso` sync. |
 | [TESTING.md](TESTING.md) | Shared hermetic offline test contract, Kodi 21/22 SWIG mock harness, anti-placeholder standards, and `verify_kanso_ecosystem.py`. |
@@ -30,10 +30,13 @@ Central workspace documentation for the **Kanso-Project** Kodi 20 / 21 / 22 ecos
 | `database.anime.kanso` | 14 upstream harvesters, correlation rules, SQLite schema, validation & README metrics pipeline. |
 | `resource.images.studios.kanso.coloured` | Studio icon normalization & PNG asset optimization. |
 | `resource.images.studios.kanso.white` | Monochrome white studio icon normalization & PNG optimization. |
+| `plugin.autowidget.kanso` | Dynamic Kodi 21/22 widget rotator, merger & shortcut manager (`README.md`). |
 | `service.kanso.gatecrasher` | 100% pure-Python HTTP/2 `kanso_gatecrasher` module, `:8191` `/v1` proxy, stdlib DoH, WAL Session Vault & local QR Web UI. |
+| `gatecrasher-webext` | Manifest V3 Firefox (Desktop & Android, AMO-signed XPI) & Chrome companion extension for 1-click Gatecrasher sync (`README.md`). |
 | `service.kanso.megacloud` | Local Megacloud/Vidcloud solver HTTP API (`:4000`) & key handling. |
 | `metadata.anime.kanso` | Kodi TV show & movie library scraper + S01E01 filename standardizer. |
 | `service.kanso` | Background daemon, 62 service settings, and 10 zero-plugin `kanso_service` leaves. |
+| `service.scraper.kanso` | Standalone 6-Torrent + 5-Embed anime scraper module, CLI & optional `:5124` HTTP API (`README.md`). |
 | `context.kanso` | Widget-aware context menu actions & read-only SQLite URI lookups. |
 | `service.subtitles.kanso` | Native Kodi VideoOSD `xbmc.subtitle.module` bridge & 29 subtitle settings. |
 | `plugin.video.kanso` | Complete plugin architecture, `@Route` map, algorithms, scrapers, debrid, `1080i` UI, and coverage matrices. |

@@ -2,7 +2,7 @@
 """Marker-driven renderer for cross-repository Kanso-Project catalog & channel tables.
 
 Reads structural metadata exclusively from:
-  - ``_workspace.ECOSYSTEM_REPOS`` (single source of truth for the 16 org repos)
+  - ``_workspace.ECOSYSTEM_REPOS`` (single source of truth for all registered org repos)
   - ``repository.kanso/.gitmodules`` (+ ``git ls-tree``) for live ``repo``/``omega``/``piers`` channels
   - Each present add-on's ``addon.xml`` (validated via ``ElementTree``; ``<extension point="...">``
     preserved in exact declaration order for Kodi ``CAddonInfo::MainType()`` semantics)
@@ -63,6 +63,7 @@ _DEV_README_ORDER = (
     "metadata.anime.kanso",
     "service.kanso.megacloud",
     "service.kanso.gatecrasher",
+    "gatecrasher-webext",
     "plugin.video.kanso",
 )
 
@@ -76,6 +77,7 @@ _WORKSPACE_AGENTS_ORDER = (
     "metadata.anime.kanso",
     "service.kanso.megacloud",
     "service.kanso.gatecrasher",
+    "gatecrasher-webext",
     "repository.kanso",
     "resource.images.studios.kanso.coloured",
     "resource.images.studios.kanso.white",
@@ -98,6 +100,7 @@ _ORG_PROFILE_ORDER = (
     "metadata.anime.kanso",
     "service.kanso.megacloud",
     "service.kanso.gatecrasher",
+    "gatecrasher-webext",
     "database.anime.kanso",
     "development.kanso",
 )
@@ -187,7 +190,7 @@ def render_dev_readme_catalog(
     for name in _DEV_README_ORDER:
         spec = ECOSYSTEM_REPO_MAP[name]
         chs = _channels_for(spec, live_channels)
-        ch_str = "Releases" if spec.kind == "data" else _format_channels(chs, " · ", "—")
+        ch_str = "Releases" if spec.kind in ("data", "webext") else _format_channels(chs, " · ", "—")
         exts = _format_extensions(ext_map.get(name, ()))
         role = f"{spec.summary} ({exts})" if exts else spec.summary
         url = f"https://github.com/{GH_ORG}/{name}"
@@ -239,7 +242,7 @@ def render_org_profile_matrix(live_channels: dict[str, tuple[str, ...]]) -> str:
     for name in _ORG_PROFILE_ORDER:
         spec = ECOSYSTEM_REPO_MAP[name]
         chs = _channels_for(spec, live_channels)
-        if spec.kind == "data":
+        if spec.kind in ("data", "webext"):
             ch_str = "Releases"
         elif spec.kind == "governance":
             ch_str = "Governance"

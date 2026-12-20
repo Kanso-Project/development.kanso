@@ -44,6 +44,9 @@ class TestSyncGithubOrg(unittest.TestCase):
         gc_desc, _, gc_topics = sgo.REPO_METADATA["service.kanso.gatecrasher"]
         self.assertIn("Gatecrasher", gc_desc)
         self.assertIn("kodi-piers", gc_topics)
+        wx_desc, _, wx_topics = sgo.REPO_METADATA["gatecrasher-webext"]
+        self.assertIn("Gatecrasher", wx_desc)
+        self.assertIn("webextension", wx_topics)
 
     def test_dry_run_makes_zero_subprocess_calls(self):
         calls = []
@@ -67,7 +70,7 @@ class TestSyncGithubOrg(unittest.TestCase):
 
         rc = sgo.main(["--only-security"], runner=fake_runner)
         self.assertEqual(rc, 0)
-        # 1 org PATCH + 16 repo PATCHes
+        # 1 org PATCH + 1 PATCH per registered repo
         self.assertEqual(len(calls), 1 + len(_workspace.ECOSYSTEM_REPOS))
         org_cmd, org_kw = calls[0]
         self.assertEqual(org_cmd[:5], ["gh", "api", "-X", "PATCH", f"orgs/{sgo.ORG}"])
@@ -84,7 +87,7 @@ class TestSyncGithubOrg(unittest.TestCase):
         )
 
     # --- Negative & edge cases (2:1 ratio) ---
-    def test_org_patch_422_is_tolerated_while_all_16_repos_still_enable(self):
+    def test_org_patch_422_is_tolerated_while_all_repos_still_enable(self):
         calls = []
 
         def fake_runner(cmd, **kwargs):
