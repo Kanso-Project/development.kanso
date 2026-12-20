@@ -8,7 +8,10 @@ Central workspace documentation for the **Kanso-Project** Kodi 20 / 21 / 22 ecos
 
 | Document | Purpose |
 |---|---|
-| [AGENTS.md](../AGENTS.md) | Authoritative cross-repo engineering invariants, Kodi naming & SWIG rules, and release mandates. |
+| [AGENTS.md](../AGENTS.md) | Authoritative cross-repo engineering invariants, Kodi naming & SWIG rules, and release mandates (lean always-on core with pointers to the `AGENTS_*.md` rule docs below). |
+| [AGENTS_GITHUB_CMS.md](AGENTS_GITHUB_CMS.md) | Pointer-extracted binding rules: secrets/token consent, GitHub Actions YAML & Node 24 hygiene, release pipeline, Project #2 CMS, UI-only settings via isolated browser. |
+| [AGENTS_KODI_RUNTIME.md](AGENTS_KODI_RUNTIME.md) | Pointer-extracted binding rules: Kodi packaging & file hygiene, Kodi 21/22 SWIG & subtitles, settings & memory safeguards, SQLite/GUI/AutoWidget, abort loops, scrapers & HTTP. |
+| [.agents/skills/kanso-project-cms/SKILL.md](../.agents/skills/kanso-project-cms/SKILL.md) | Project #2 CMS & org-planning runbook (rollout order, `mutations=0` checks, isolated-browser UI completion). |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 17-repo topology, acyclic dependency DAG, and 100% GitHub-native hosting model. |
 | [KODI_STANDARDS.md](KODI_STANDARDS.md) | Official Kodi Wiki (`Add-on structure`, `Add-on rules`, `About Add-ons`), `xbmc/AddonInfo.cpp`, and `kodi-addon-checker` standards. |
 | [INTEGRATIONS.md](INTEGRATIONS.md) | Cross-repo IPC (`kanso.*` window properties, `KANSO_METRIC`), 3-way settings epochs, local solvers, and `database.anime.kanso` sync. |

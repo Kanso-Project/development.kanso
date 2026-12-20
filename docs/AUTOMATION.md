@@ -67,7 +67,7 @@ All routine monitoring, manual test/workflow triggers, and version rolls can be 
 
 ## 5. GitHub Project #2 CMS, Native Org Issue Types & Org Issue Fields
 
-[`Kanso-Project Management` (Project #2)](https://github.com/orgs/Kanso-Project/projects/2) is governed declaratively from [`scripts/project_cms_schema.json`](../scripts/project_cms_schema.json) (validated offline by `verify_kanso_ecosystem.py --checks-only` and `sync_project_cms.py --validate-schema`):
+[`Kanso-Project Management` (Project #2)](https://github.com/orgs/Kanso-Project/projects/2) is governed declaratively from [`scripts/project_cms_schema.json`](../scripts/project_cms_schema.json) (validated offline by `verify_kanso_ecosystem.py --checks-only` and `sync_project_cms.py --validate-schema`). Binding rules live in [AGENTS_GITHUB_CMS.md](AGENTS_GITHUB_CMS.md); the operational runbook is [.agents/skills/kanso-project-cms/SKILL.md](../.agents/skills/kanso-project-cms/SKILL.md). Skills over `~8,000 B` keep bulky reference material in `.agents/skills/<name>/references/` (e.g., `kanso-onn-log-review/references/concern_taxonomy.md`, `kanso-release-and-verification/references/manual_recovery.md`).
 
 - **Local-Only Org Planning (`admin:org`, never run in CI):**
   ```bash
