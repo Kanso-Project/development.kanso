@@ -4,8 +4,8 @@ Central backlog of upcoming add-on features, channel promotions, performance imp
 
 ## Active Initiatives
 
-1. **Piers (Kodi 22) Promotion & Experimental Solver Status**
-   - `metadata.anime.kanso` (`v2.1.0`) and `service.kanso.megacloud` (`v1.1.0.piers.1`) are live on both `omega/` and `piers/`. `service.kanso.gatecrasher` remains an **Experimental / Linux-Only PoC** on `omega/` only (not recommended for Android TV production).
+1. **Piers (Kodi 22) Promotion & Cross-OS Solver Parity**
+   - `metadata.anime.kanso` (`v2.1.0`), `service.kanso.megacloud` (`v1.1.0.piers.1`), and `service.kanso.gatecrasher` (`v2.0.0`, 100% pure-Python cross-OS rewrite with guarded `curl_cffi`, Session Vault, desktop CDP & local QR Web UI) are live on both `omega/` and `piers/`.
 2. **Fresh Kanso UI Screenshots (`plugin.video.kanso`)**
    - Replace the 8 legacy screenshots (`resources/screenshots/screenshot-01.jpg`..`screenshot-08.jpg`) with fresh Kodi 22 captures showing the Kanso branding, icons, and custom dialogs.
 3. **Navigation, Back-Button & Home-Widget Speed Optimization**

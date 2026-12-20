@@ -114,14 +114,14 @@ ECOSYSTEM_REPOS: tuple[RepoSpec, ...] = (
     ),
     RepoSpec(
         name="service.kanso.gatecrasher",
-        channels=("omega",),
+        channels=("omega", "piers"),
         kind="addon",
         has_addon_xml=True,
         verify_order=25,
         tier="Tier 1",
-        profile_type="Solver Service",
-        summary="Experimental Linux-only headless Gatecrasher (FlareSolverr) Proof of Concept (NOT RECOMMENDED FOR PRODUCTION USE)",
-        profile_summary="Experimental Linux-only headless Gatecrasher (FlareSolverr) Proof of Concept. Available for reference, NOT RECOMMENDED FOR PRODUCTION USE",
+        profile_type="Service + Module",
+        summary="Cross-OS pure-Python Gatecrasher HTTP proxy, guarded curl_cffi transport, WAL Session Vault, desktop CDP helper & Web UI",
+        profile_summary="Cross-OS pure-Python /v1 proxy, guarded curl_cffi transport, WAL Session Vault, desktop CDP helper & local QR Web UI",
         doc_rel="docs/README.md",
     ),
     RepoSpec(

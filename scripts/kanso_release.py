@@ -77,7 +77,7 @@ ADDON_SPECS: dict[str, dict] = {
     },
     "service.kanso.gatecrasher": {
         "order": 25,
-        "channels": ("omega",),
+        "channels": ("omega", "piers"),
         "branch_per_channel": False,
         "news_style": "plain",
     },

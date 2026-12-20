@@ -6,6 +6,10 @@ Authoritative historical archive of all Implementation Plans and Walkthroughs fo
 
 ---
 
+## 2026-12-20
+
+### `service.kanso.gatecrasher` (`v2.0.0` Clean-Slate Pure-Python Rewrite, Rebrand & `piers` Promotion)
+- **2026-12-20**: [Cross-OS `curl_cffi`, Session Vault, Desktop CDP & Hardened Web UI Clean-Slate Rewrite (`v2.0.0`) Plan](2026-12-20/service.kanso.gatecrasher/implementation_plan_2026-12-20_023100.md) & [Walkthrough](2026-12-20/service.kanso.gatecrasher/walkthrough_2026-12-20_024400.md) — Renamed and rebranded `Kanso-Project/service.kanso.flaresolverr` → `Kanso-Project/service.kanso.gatecrasher` and executed a complete clean-slate `v2.0.0` pure-Python rewrite (`0796846`, `-319,828` lines legacy vendored bloat/binaries, `31/31` offline tests with `-W error::ResourceWarning:kanso_gatecrasher`, `0` errors on `kodi-addon-checker`): three-mode architecture (`kanso_gatecrasher` in-process module, live hot-reloading `127.0.0.1:8191` `/v1` HTTP proxy, standalone CLI), guarded `curl_cffi` + `httpx`/`h2` + stdlib transport pipeline safe under Android ARM `noexec`/`dlopen`, WAL SQLite `SessionVault` (`0600` + SQL `DELETE` clear), pure-Python page-level CDP browser helper, pure-Python PNG QR dialog (`WindowDialog` `onAction()` + hashed `special://temp/` PNGs + `0600` `runtime_state.json` cross-invoker handoff), hardened Web UI (`default-src 'self'` CSP, `hmac.compare_digest()`, per-IP rate limiting, `Host`/`Origin` CSRF guard, MV3 extension CORS), and `extras/browser-extension/` (excluded from release ZIPs in `.github` `3b1a257` & `repository.kanso` `7aac848`); promoted `service.kanso.gatecrasher` to both `omega` and `piers` channels (`572f7b7`), synced GitHub repo metadata/topics, and published `v2.0.0` to GitHub Releases & live CDN.
 
 ## 2026-12-19
 

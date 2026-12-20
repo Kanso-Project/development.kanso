@@ -35,15 +35,15 @@ def _enabled_repo_json() -> str:
 
 class TestSyncGithubOrg(unittest.TestCase):
     # --- Happy paths ---
-    def test_metadata_covers_all_ecosystem_repos_and_reflects_public_dev_and_poc_flaresolverr(self):
+    def test_metadata_covers_all_ecosystem_repos_and_reflects_public_dev_and_gatecrasher(self):
         expected = {spec.name for spec in _workspace.ECOSYSTEM_REPOS}
         self.assertEqual(set(sgo.REPO_METADATA.keys()), expected)
         dev_desc = sgo.REPO_METADATA["development.kanso"][0]
         self.assertIn("Public", dev_desc)
         self.assertNotIn("pri" + "vate", dev_desc.lower())
-        fs_desc = sgo.REPO_METADATA["service.kanso.gatecrasher"][0]
-        self.assertIn("Experimental", fs_desc)
-        self.assertIn("PoC", fs_desc)
+        gc_desc, _, gc_topics = sgo.REPO_METADATA["service.kanso.gatecrasher"]
+        self.assertIn("Gatecrasher", gc_desc)
+        self.assertIn("kodi-piers", gc_topics)
 
     def test_dry_run_makes_zero_subprocess_calls(self):
         calls = []

@@ -30,7 +30,7 @@ Central workspace documentation for the **Kanso-Project** Kodi 20 / 21 / 22 ecos
 | `database.anime.kanso` | 14 upstream harvesters, correlation rules, SQLite schema, validation & README metrics pipeline. |
 | `resource.images.studios.kanso.coloured` | Studio icon normalization & PNG asset optimization. |
 | `resource.images.studios.kanso.white` | Monochrome white studio icon normalization & PNG optimization. |
-| `service.kanso.gatecrasher` | Headless Gatecrasher (FlareSolverr) lifecycle & local HTTP proxy contract. |
+| `service.kanso.gatecrasher` | Cross-OS pure-Python `kanso_gatecrasher` module, `:8191` `/v1` proxy, WAL Session Vault, desktop CDP & local QR Web UI. |
 | `service.kanso.megacloud` | Local Megacloud/Vidcloud solver HTTP API (`:4000`) & key handling. |
 | `metadata.anime.kanso` | Kodi TV show & movie library scraper + S01E01 filename standardizer. |
 | `service.kanso` | Background daemon, 62 service settings, and 10 zero-plugin `kanso_service` leaves. |

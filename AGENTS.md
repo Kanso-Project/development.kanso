@@ -40,7 +40,7 @@ All 16 repositories live as siblings under `<workspace-root>/`:
 | `resource.images.studios.kanso.coloured` | `repo` | `kodi.resource.images` (`type="studios"`) coloured studio logos |
 | `resource.images.studios.kanso.white` | `repo` | `kodi.resource.images` (`type="studios"`) monochrome white studio logos |
 | `plugin.autowidget.kanso` | `omega`, `piers` | `xbmc.python.pluginsource` + `xbmc.service` + `kodi.context.item` (LGPL-3.0-or-later, adopted from `drinfernoo/plugin.program.autowidget`) |
-| `service.kanso.gatecrasher` | `omega` | `xbmc.service` headless Cloudflare/WAF solver (Experimental / Linux-Only PoC — not for Android TV production) |
+| `service.kanso.gatecrasher` | `omega`, `piers` | Three-mode pure-Python `xbmc.service` + `xbmc.python.script` + `xbmc.python.module` (`kanso_gatecrasher`, guarded `curl_cffi`, WAL Session Vault, desktop CDP, local QR Web UI) |
 | `service.kanso.megacloud` | `omega`, `piers` | `xbmc.service` + `xbmc.python.script` + `xbmc.python.module` (`kanso_megacloud` + optional `:4000` HTTP solver) |
 | `metadata.anime.kanso` | `omega`, `piers` | `xbmc.metadata.scraper.tvshows` + `xbmc.metadata.scraper.movies` Kodi library scraper |
 | `service.kanso` | `omega`, `piers` | `xbmc.service` + `xbmc.python.module` (`kanso_service`, 10 AST-enforced zero-plugin leaf modules, 4-way `SettingsRouter`, `content_sha256` DB sync) |
