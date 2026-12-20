@@ -1,4 +1,4 @@
-name: 'Project #2 CMS Sync'
+name: 'Kanso-Project CMS Sync'
 
 on:
   schedule:
