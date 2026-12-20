@@ -76,7 +76,7 @@ jobs:
 
       - name: Report Drift Issue or Auto-Close on Clean Pass
         if: always() && steps.audit.outputs.audit_ran == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           DRIFT_REPORT_PATH: ${{ runner.temp }}/drift_report.txt
           AUDIT_EXIT_CODE: ${{ steps.audit.outputs.exit_code }}
