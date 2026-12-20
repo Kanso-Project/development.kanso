@@ -1,6 +1,15 @@
 #!/usr/bin/env python3
-"""Synchronize GitHub repository descriptions, homepages, topics, and labels for Kanso-Project."""
+"""Synchronize GitHub repository metadata, labels, and secret scanning for Kanso-Project.
 
+Usage:
+  python3 development.kanso/scripts/sync_github_org.py [--dry-run] [--skip-labels]
+  python3 development.kanso/scripts/sync_github_org.py --sync-security [--only-security] [--dry-run]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
 import os
 import subprocess
 import sys
@@ -14,7 +23,7 @@ from _workspace import CDN_BASE, ECOSYSTEM_REPOS, GH_ORG  # noqa: E402
 ORG = GH_ORG
 PAGES_URL = f"{CDN_BASE}/"
 
-REPO_METADATA = {
+REPO_METADATA: dict[str, tuple[str, str, list[str]]] = {
     ".github": (
         "Organization profile, reusable Kodi CI/CD workflows, and community health templates for Kanso-Project.",
         PAGES_URL,
@@ -61,7 +70,7 @@ REPO_METADATA = {
         ["kanso", "kodi", "kodi-addon", "anime", "metadata-scraper", "kodi-omega", "kodi-piers"],
     ),
     "service.kanso.flaresolverr": (
-        "Local headless FlareSolverr Kodi service for resolving Cloudflare challenges on-device.",
+        "Experimental Linux-only FlareSolverr Kodi service PoC (not recommended for Android TV production).",
         PAGES_URL,
         ["kanso", "kodi", "kodi-addon", "flaresolverr", "kodi-omega"],
     ),
@@ -97,7 +106,7 @@ REPO_METADATA = {
     ),
 }
 
-STANDARD_LABELS = [
+STANDARD_LABELS: list[tuple[str, str, str]] = [
     ("channel:repo", "0e8a16", "Universal (all Kodi versions) channel"),
     ("channel:omega", "1d76db", "Kodi 21 (Omega) channel"),
     ("channel:piers", "5319e7", "Kodi 22 (Piers) channel"),
@@ -107,21 +116,48 @@ STANDARD_LABELS = [
     ("priority:high", "d93f0b", "High-priority defect or blocker"),
 ]
 
+ORG_SECURITY_PAYLOAD = {
+    "secret_scanning_enabled_for_new_repositories": True,
+    "secret_scanning_push_protection_enabled_for_new_repositories": True,
+}
 
-def _run(cmd: list[str]) -> bool:
-    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+REPO_SECURITY_PAYLOAD = {
+    "security_and_analysis": {
+        "secret_scanning": {"status": "enabled"},
+        "secret_scanning_push_protection": {"status": "enabled"},
+    }
+}
+
+
+def _run(
+    cmd: list[str],
+    *,
+    input_data: str | None = None,
+    dry_run: bool = False,
+    runner=None,
+) -> tuple[bool, str, str]:
+    if dry_run:
+        suffix = f" <<< {input_data}" if input_data else ""
+        print(f"[DRY-RUN] {' '.join(cmd)}{suffix}")
+        return True, "", ""
+    exec_fn = runner or subprocess.run
+    kwargs: dict = {"capture_output": True, "text": True, "check": False}
+    if input_data is not None:
+        kwargs["input"] = input_data
+    res = exec_fn(cmd, **kwargs)
     if res.returncode != 0:
-        sys.stderr.write(f"  [WARN] {' '.join(cmd)}: {res.stderr.strip()}\n")
-        return False
-    return True
+        return False, res.stdout or "", (res.stderr or "").strip()
+    return True, res.stdout or "", (res.stderr or "").strip()
 
 
-def main() -> int:
-    expected = {spec.name for spec in ECOSYSTEM_REPOS}
-    missing = sorted(expected - set(REPO_METADATA))
-    if missing:
-        sys.stderr.write(f"[ERROR] REPO_METADATA missing registered repos: {', '.join(missing)}\n")
-        return 1
+def sync_org_metadata(
+    *,
+    dry_run: bool = False,
+    skip_labels: bool = False,
+    runner=None,
+) -> bool:
+    """Sync descriptions, homepages, topics, and standardized labels across all ECOSYSTEM_REPOS."""
+    all_ok = True
     for spec in ECOSYSTEM_REPOS:
         repo = spec.name
         desc, homepage, topics = REPO_METADATA[repo]
@@ -129,20 +165,127 @@ def main() -> int:
         edit_cmd = ["gh", "repo", "edit", full, "--description", desc]
         if homepage:
             edit_cmd += ["--homepage", homepage]
-        for t in topics:
-            edit_cmd += ["--add-topic", t]
-        if _run(edit_cmd):
-            print(f"[OK] metadata synced: {full}")
+        for topic in topics:
+            edit_cmd += ["--add-topic", topic]
+        ok, _, err = _run(edit_cmd, dry_run=dry_run, runner=runner)
+        if ok:
+            if not dry_run:
+                print(f"[OK] metadata synced: {full}")
+        else:
+            sys.stderr.write(f"  [FAIL] metadata sync failed on {full}: {err}\n")
+            all_ok = False
 
-        for name, color, ldesc in STANDARD_LABELS:
-            _run([
-                "gh", "label", "create", name,
-                "--repo", full,
-                "--color", color,
-                "--description", ldesc,
-                "--force",
-            ])
-    print("[DONE] Kanso-Project GitHub metadata & labels synchronized.")
+        if not skip_labels:
+            for name, color, ldesc in STANDARD_LABELS:
+                l_ok, _, l_err = _run(
+                    [
+                        "gh", "label", "create", name,
+                        "--repo", full,
+                        "--color", color,
+                        "--description", ldesc,
+                        "--force",
+                    ],
+                    dry_run=dry_run,
+                    runner=runner,
+                )
+                if not l_ok:
+                    sys.stderr.write(f"  [WARN] label {name!r} on {full}: {l_err}\n")
+    return all_ok
+
+
+def sync_secret_scanning(*, dry_run: bool = False, runner=None) -> bool:
+    """Enable Secret Scanning + Push Protection org-wide and on all public ECOSYSTEM_REPOS."""
+    # 1. Org-level new-repo defaults (gracefully tolerated if GitHub directs to Code Security Configurations)
+    org_cmd = ["gh", "api", "-X", "PATCH", f"orgs/{ORG}", "--input", "-"]
+    org_payload = json.dumps(ORG_SECURITY_PAYLOAD)
+    org_ok, _, org_err = _run(org_cmd, input_data=org_payload, dry_run=dry_run, runner=runner)
+    if org_ok:
+        if not dry_run:
+            print(f"[OK] org new-repo secret scanning & push protection defaults enabled: {ORG}")
+    else:
+        print(
+            f"[INFO] org-level PATCH orgs/{ORG} did not update new-repo defaults "
+            f"(may be governed by Code Security Configurations): {org_err}"
+        )
+
+    # 2. Per-repo enforcement across all 16 public repositories
+    all_ok = True
+    repo_payload = json.dumps(REPO_SECURITY_PAYLOAD)
+    for spec in ECOSYSTEM_REPOS:
+        full = f"{ORG}/{spec.name}"
+        repo_cmd = ["gh", "api", "-X", "PATCH", f"repos/{full}", "--input", "-"]
+        ok, out, err = _run(repo_cmd, input_data=repo_payload, dry_run=dry_run, runner=runner)
+        if not ok:
+            sys.stderr.write(f"  [FAIL] secret scanning update failed on {full}: {err}\n")
+            all_ok = False
+            continue
+        if dry_run:
+            continue
+        try:
+            body = json.loads(out) if out.strip() else {}
+        except json.JSONDecodeError:
+            body = {}
+        sec = body.get("security_and_analysis") or {}
+        ss_status = (sec.get("secret_scanning") or {}).get("status")
+        pp_status = (sec.get("secret_scanning_push_protection") or {}).get("status")
+        if ss_status == "enabled" and pp_status == "enabled":
+            print(f"[OK] secret scanning + push protection enabled: {full}")
+        else:
+            sys.stderr.write(
+                f"  [FAIL] {full} unexpected security_and_analysis state: "
+                f"secret_scanning={ss_status!r}, push_protection={pp_status!r}\n"
+            )
+            all_ok = False
+    return all_ok
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Synchronize Kanso-Project GitHub repository metadata, labels, and secret scanning."
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print planned gh CLI / REST API mutations without modifying remote GitHub state.",
+    )
+    parser.add_argument(
+        "--sync-security",
+        action="store_true",
+        help="Enable GitHub Secret Scanning and Push Protection org-wide and on all 16 public repositories.",
+    )
+    parser.add_argument(
+        "--only-security",
+        action="store_true",
+        help="Run only --sync-security (skip repository descriptions, homepages, topics, and labels).",
+    )
+    parser.add_argument(
+        "--skip-labels",
+        action="store_true",
+        help="Skip creating/updating the 7 standardized repository labels.",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None, *, runner=None) -> int:
+    args = build_parser().parse_args(argv)
+    expected = {spec.name for spec in ECOSYSTEM_REPOS}
+    missing = sorted(expected - set(REPO_METADATA))
+    if missing:
+        sys.stderr.write(f"[ERROR] REPO_METADATA missing registered repos: {', '.join(missing)}\n")
+        return 1
+
+    ok = True
+    if not args.only_security:
+        if not sync_org_metadata(dry_run=args.dry_run, skip_labels=args.skip_labels, runner=runner):
+            ok = False
+
+    if args.sync_security or args.only_security:
+        if not sync_secret_scanning(dry_run=args.dry_run, runner=runner):
+            ok = False
+
+    if not ok:
+        return 1
+    print("[DONE] Kanso-Project GitHub synchronization complete.")
     return 0
 
 

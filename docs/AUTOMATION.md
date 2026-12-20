@@ -40,7 +40,7 @@ Run from `<workspace-root>/`:
 
 ## 3. Automated Dependency, DB & Continuous Doc-Sync Pipelines
 
-- **Dependabot:** Every repo includes `.github/dependabot.yml` for GitHub Actions updates + auto-merge for minor/patch action bumps.
+- **Dependabot & Secret Scanning:** Every repo includes `.github/dependabot.yml` for GitHub Actions updates + auto-merge for minor/patch action bumps. Org metadata, labels, and GitHub Secret Scanning + Push Protection are synchronized idempotently via `python3 development.kanso/scripts/sync_github_org.py --sync-security`.
 - **`database.anime.kanso`:** Runs daily at `06:00 UTC` via `.github/workflows/update-mappings.yml` to harvest all 14 sources, correlate/validate `anime_mappings.db` + `anime_metadata.db`, publish to `latest` + dated release tags, and refresh `README.md` metrics automatically.
 - **Continuous Documentation & Alignment Sync:**
   - **Marker-Driven Tables:** `development.kanso/scripts/render_ecosystem_docs.py` (`--write` / `--check`) renders `<!-- ECOSYSTEM-CATALOG:START/END -->` and `<!-- CHANNEL-MATRIX:START/END -->` blocks across `development.kanso/README.md`, `development.kanso/WORKSPACE_AGENTS.md`, and `.github/profile/README.md`, enforced by `verify_kanso_ecosystem.py`.
