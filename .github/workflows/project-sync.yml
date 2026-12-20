@@ -1,4 +1,4 @@
-name: Project #2 CMS Sync
+name: 'Project #2 CMS Sync'
 
 on:
   schedule:
@@ -45,7 +45,7 @@ concurrency:
 
 jobs:
   sync-project-cms:
-    name: Sync Kanso-Project Management (Project #2)
+    name: 'Sync Kanso-Project Management (Project #2)'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -60,9 +60,9 @@ jobs:
       - name: Validate CMS Schema Offline
         run: python3 scripts/sync_project_cms.py --validate-schema
 
-      - name: Run Project #2 CMS Sync
+      - name: 'Run Project #2 CMS Sync'
         env:
-          GH_TOKEN: ${{ secrets.KANSO_REPO_TOKEN }}
+          GH_TOKEN: ${{ secrets.KANSO_PROJECT_TOKEN || secrets.KANSO_REPO_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
           APPLY_SCHEMA: ${{ inputs.apply_schema }}
           SYNC_ITEMS: ${{ inputs.sync_items }}
