@@ -6,6 +6,11 @@ Authoritative historical archive of all Implementation Plans and Walkthroughs fo
 
 ---
 
+## 2026-12-22
+
+### `ecosystem` (17-Repo Review, Governance CI/Dashboard Hardening & Track 4 `C-55/C-59` + `C-58` Release)
+- **2026-12-22**: [Ecosystem Review, Governance CI/Dashboard Hardening & Track 4 (`C-55/C-59` + `C-58`) Walkthrough](2026-12-22/ecosystem/walkthrough_2026-12-22_230000.md) — Completed a comprehensive 17-repo ecosystem audit, closed governance drift (`development.kanso` `a876853`/`27300d7`, `.github` `adfbad2`: fixed `development.kanso#5` drift test, added push/PR/dispatch `ci.yml` to `development.kanso` and `.github`, upgraded `kanso_dashboard.py` per-workflow CI inspection and channel-tag tree-diff reconciliation, fixed `verify_kanso_ecosystem.py` `kodi-addon-checker` batching + offline XML order check, closed `development.kanso#4` & `#5`, `123/123` tests), and shipped Track 4 across `service.kanso` (`0ecb55b` -> `v1.1.6.{omega,piers}.1`, 60s 32-bit memory watchdog, RO SQLite `cache_size = -2048` cap, `shrink_thread_connections()`, `10/10` tests) and `plugin.video.kanso` (`5989e61` -> `v1.4.7.{omega,piers}.1`, `960/2900 MB` 32-bit watermark + critical tier, 4 guarded SQLite `VACUUM` sites, RW cache/temp_store clamping, lazy menu/watchlist dispatch cutting static cold-start fan-out `+30` -> `+2` app modules `-93.3%`, zero-import teardown, lazy `WatchlistFlavor`, invoker-reuse-safe `_current_plugin_url()`, `1,700/1,700` tests at `100.0%` module / `99.53%` function coverage + `140/140` E2E) via batched `repository.kanso` publish (`#51242222918`); verified live CDN (`17/17` `ok`), `ecosystem-dashboard.yml` (`#51242694832`), `project-sync.yml` (`#51242699405`), and posted REST updates on `plugin.video.kanso#4` (kept open for Review #9) and `#2`.
+
 ## 2026-12-20
 
 ### `ecosystem` (Pointer-Based `AGENTS.md` Scaling, Skill `references/` & `kanso-project-cms` Skill)
