@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: development-kanso-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Governance Lint, Schema & Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout development.kanso
+        uses: actions/checkout@v6
+        with:
+          path: workspace/development.kanso
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install QA Dependencies
+        run: pip install --disable-pip-version-check pytest ruff pyyaml
+
+      - name: Ruff & Compileall
+        run: |
+          ruff check --select E9,F63,F7,F82,F811,F405,F541 \
+            workspace/development.kanso/scripts \
+            workspace/development.kanso/tests \
+            workspace/development.kanso/.agents/hooks
+          python3 -m compileall -q \
+            workspace/development.kanso/scripts \
+            workspace/development.kanso/tests \
+            workspace/development.kanso/.agents/hooks
+
+      - name: Validate Project CMS Schema & Static Portability Gates
+        run: |
+          python3 workspace/development.kanso/scripts/sync_project_cms.py --validate-schema
+          python3 workspace/development.kanso/scripts/verify_kanso_ecosystem.py \
+            --workspace-dir workspace \
+            --checks-only \
+            --repo development.kanso
+
+      - name: Run Hermetic Governance Test Suite
+        run: python3 -W default -m pytest workspace/development.kanso/tests

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent.parent / "scripts")
 if _SCRIPTS_DIR not in sys.path:
@@ -498,6 +499,98 @@ class TestRepoScopingDocSyncAndWorkflowYaml(unittest.TestCase):
             # Ensure zero ${{ ... }} expression interpolation inside the new step's shell run block
             self.assertNotIn("${{", doc_step["run"])
             self.assertIn("PR_BODY", doc_step["env"])
+
+    def test_addon_xml_extension_order_blocks_module_before_primary_extension(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            bad = ws / "service.kanso"
+            _init_git_repo(
+                bad,
+                {
+                    "LICENSE.txt": "GPL\n",
+                    "addon.xml": (
+                        '<addon id="service.kanso" version="1.0.0">'
+                        '<extension point="xbmc.python.module" library="resources/lib"/>'
+                        '<extension point="xbmc.service" library="service.py"/>'
+                        "</addon>\n"
+                    ),
+                },
+            )
+            good = ws / "service.kanso.megacloud"
+            _init_git_repo(
+                good,
+                {
+                    "LICENSE.txt": "GPL\n",
+                    "addon.xml": (
+                        '<addon id="service.kanso.megacloud" version="1.0.0">'
+                        '<extension point="xbmc.service" library="service.py"/>'
+                        '<extension point="xbmc.python.module" library="resources/lib"/>'
+                        "</addon>\n"
+                    ),
+                },
+            )
+            tracked = {
+                "service.kanso": set(vke.git_tracked_files(bad)),
+                "service.kanso.megacloud": set(vke.git_tracked_files(good)),
+            }
+            rep = vke.GateReport()
+            vke.check_addon_xml_extension_order(ws, tracked, rep)
+            self.assertEqual(len(rep.failures), 1, rep.failures)
+            self.assertIn("service.kanso/addon.xml", rep.failures[0])
+            self.assertIn("xbmc.python.module", rep.failures[0])
+
+    def test_kodi_addon_checker_uses_branch_skip_deps_on_clean_stage_and_handles_timeout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            ctx = ws / "context.kanso"
+            _init_git_repo(
+                ctx,
+                {
+                    "LICENSE.txt": "GPL\n",
+                    "AGENTS.md": "# excluded\n",
+                    "tests/test_x.py": "pass\n",
+                    "addon.xml": '<addon id="context.kanso" version="1.1.0"/>\n',
+                },
+            )
+            tracked = {"context.kanso": set(vke.git_tracked_files(ctx))}
+            seen_cmds: list[list[str]] = []
+            seen_stage_contents: list[set[str]] = []
+
+            def _fake_run(cmd, **_kwargs):
+                seen_cmds.append(list(cmd))
+                staged_dir = Path(cmd[-1])
+                seen_stage_contents.append({p.name for p in staged_dir.iterdir()})
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+
+            rep = vke.GateReport()
+            with mock.patch("verify_kanso_ecosystem.shutil.which", return_value="/usr/bin/kodi-addon-checker"):
+                with mock.patch("verify_kanso_ecosystem.subprocess.run", side_effect=_fake_run):
+                    vke.run_kodi_addon_checker(ws, tracked, rep, branch="piers")
+
+            self.assertEqual(rep.warnings, [])
+            self.assertTrue(any("pass (1 add-on(s))" in i for i in rep.infos))
+            self.assertEqual(seen_cmds[0][:4], ["/usr/bin/kodi-addon-checker", "--branch", "piers", "--skip-dependency-checks"])
+            self.assertNotIn("AGENTS.md", seen_stage_contents[0])
+            self.assertNotIn("tests", seen_stage_contents[0])
+            self.assertIn("addon.xml", seen_stage_contents[0])
+
+            # Timeout degrades gracefully to warning
+            rep_to = vke.GateReport()
+            with mock.patch("verify_kanso_ecosystem.shutil.which", return_value="/usr/bin/kodi-addon-checker"):
+                with mock.patch(
+                    "verify_kanso_ecosystem.subprocess.run",
+                    side_effect=subprocess.TimeoutExpired(cmd=["kodi-addon-checker"], timeout=5),
+                ):
+                    vke.run_kodi_addon_checker(ws, tracked, rep_to, timeout_s=5)
+            self.assertEqual(len(rep_to.warnings), 1)
+            self.assertIn("timed out", rep_to.warnings[0])
+
+            # Default run_static_gates skips networked kodi-addon-checker unless opt-in
+            with mock.patch("verify_kanso_ecosystem.run_kodi_addon_checker") as mock_chk:
+                vke.run_static_gates(ws, repo_filter={"context.kanso"})
+                mock_chk.assert_not_called()
+                vke.run_static_gates(ws, repo_filter={"context.kanso"}, run_kodi_checker=True)
+                mock_chk.assert_called_once()
 
 
 if __name__ == "__main__":

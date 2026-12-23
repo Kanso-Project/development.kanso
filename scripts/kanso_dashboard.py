@@ -18,6 +18,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -89,12 +90,62 @@ def is_releasable_repo(repo_name: str) -> bool:
     return bool(spec.has_addon_xml) or spec.name in RELEASABLE_WEBEXT_REPOS
 
 
+_SEMVER_TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:\.(omega|piers)\.(\d+))?$")
+_CHANNEL_VER_SUFFIX_RE = re.compile(r'(\bversion="[^"]+?)\.(?:omega|piers)\.\d+(")')
+
+
+def _parse_semver_tag(tag: str) -> tuple[int, int, int, str, int] | None:
+    m = _SEMVER_TAG_RE.match((tag or "").strip())
+    if not m:
+        return None
+    return (
+        int(m.group(1)),
+        int(m.group(2)),
+        int(m.group(3)),
+        m.group(4) or "",
+        int(m.group(5)) if m.group(5) else 0,
+    )
+
+
+def _normalize_channel_addon_xml(raw: str) -> str:
+    return _CHANNEL_VER_SUFFIX_RE.sub(r"\1\2", raw)
+
+
+def _addon_xml_differs_only_in_channel_suffix(repo_dir: Path, ref: str, rel_path: str) -> bool:
+    rc_old, old_raw = _git(repo_dir, "show", f"{ref}:{rel_path}")
+    rc_new, new_raw = _git(repo_dir, "show", f"HEAD:{rel_path}")
+    if rc_old != 0 or rc_new != 0:
+        return False
+    return _normalize_channel_addon_xml(old_raw) == _normalize_channel_addon_xml(new_raw)
+
+
+def _latest_channel_tags(repo_dir: Path) -> dict[str, tuple[str, tuple[int, int, int, str, int]]]:
+    """Return the highest-SemVer ``v*.omega.*`` / ``v*.piers.*`` tag per channel."""
+    rc, out = _git(repo_dir, "tag", "-l", "v*.omega.*", "v*.piers.*")
+    if rc != 0 or not out:
+        return {}
+    best: dict[str, tuple[str, tuple[int, int, int, str, int]]] = {}
+    for raw in out.splitlines():
+        tag = raw.strip()
+        parsed = _parse_semver_tag(tag)
+        if not parsed or not parsed[3]:
+            continue
+        ch = parsed[3]
+        key = (parsed[0], parsed[1], parsed[2], parsed[4])
+        prev = best.get(ch)
+        if prev is None or key > (prev[1][0], prev[1][1], prev[1][2], prev[1][4]):
+            best[ch] = (tag, parsed)
+    return best
+
+
 def classify_unreleased_commits(repo_dir: Path, *, include_docs_only: bool = False) -> dict:
     """Inspect commits on HEAD since the latest reachable ``v*`` tag.
 
-    Returns a dictionary with ``latest_tag``, ``unreleased_total``, ``code_commits``,
-    ``docs_only_commits``, ``changed_code_files``, ``changed_docs_files``,
-    ``subjects``, ``head_sha``, and ``release_candidate``.
+    Also reconciles channel-branch releases (``vX.Y.Z.{omega,piers}.N``) when no
+    matching bare ``vX.Y.Z`` tag exists on ``main``: if every active channel's latest
+    release tag already ships identical runtime code (differing only in docs/CI files
+    or ``.omega.N``/``.piers.N`` version suffixes in ``addon.xml``), the repository is
+    not falsely flagged as having unreleased code commits.
     """
     rc_head, head_sha = _git(repo_dir, "rev-parse", "--short=7", "HEAD")
     if rc_head != 0:
@@ -155,6 +206,61 @@ def classify_unreleased_commits(repo_dir: Path, *, include_docs_only: bool = Fal
         else:
             docs_only_commits += 1
 
+    # Reconcile channel-branch releases (vX.Y.Z.{omega,piers}.N) when main lacks a matching bare tag
+    base_parsed = _parse_semver_tag(latest_tag)
+    if code_commits > 0 and base_parsed is not None and not base_parsed[3]:
+        ch_tags = _latest_channel_tags(repo_dir)
+        base_tuple = (base_parsed[0], base_parsed[1], base_parsed[2], 0)
+        has_newer_channel_tag = any(
+            (p[0], p[1], p[2], p[4]) > base_tuple for _, p in ch_tags.values()
+        )
+        if ch_tags and has_newer_channel_tag:
+            unshipped_code: set[str] = set()
+            diff_docs: set[str] = set()
+            diff_ok = True
+            for _ch, (ch_tag, _p) in ch_tags.items():
+                rc_diff, diff_out = _git(repo_dir, "diff", "--name-only", f"{ch_tag}..HEAD")
+                if rc_diff != 0:
+                    diff_ok = False
+                    break
+                for f in (ln.strip() for ln in diff_out.splitlines() if ln.strip()):
+                    if is_docs_or_ci_path(f):
+                        diff_docs.add(f)
+                    elif f.endswith("addon.xml") and _addon_xml_differs_only_in_channel_suffix(
+                        repo_dir, ch_tag, f
+                    ):
+                        continue
+                    else:
+                        unshipped_code.add(f)
+
+            if diff_ok and not unshipped_code:
+                # Prefer omega tie-break deterministically when omega/piers share version
+                eff_tag = max(
+                    ch_tags.values(),
+                    key=lambda item: (item[1][0], item[1][1], item[1][2], item[1][4], item[1][3] == "omega"),
+                )[0]
+                rc_ch_log, ch_log_out = _git(
+                    repo_dir, "log", f"{eff_tag}..HEAD", "--no-merges", "--pretty=format:%H\t%s"
+                )
+                reconciled_docs_commits = 0
+                reconciled_subjects: list[str] = []
+                if rc_ch_log == 0 and ch_log_out:
+                    for ln in ch_log_out.splitlines():
+                        if "\t" not in ln:
+                            continue
+                        sha, subj = ln.split("\t", 1)
+                        rc_f, f_out = _git(repo_dir, "diff-tree", "--no-commit-id", "--name-only", "-r", sha)
+                        c_files = [f.strip() for f in f_out.splitlines() if f.strip()] if rc_f == 0 else []
+                        if c_files and all(is_docs_or_ci_path(f) for f in c_files):
+                            reconciled_docs_commits += 1
+                            reconciled_subjects.append(subj.strip())
+                latest_tag = eff_tag
+                code_commits = 0
+                docs_only_commits = reconciled_docs_commits
+                code_files = set()
+                docs_files = diff_docs
+                subjects = reconciled_subjects
+
     total = code_commits + docs_only_commits
     candidate = (total > 0) if include_docs_only else (code_commits > 0)
     return {
@@ -187,16 +293,8 @@ def _gh_api_json(endpoint: str) -> tuple[bool, object]:
         return False, None
 
 
-def fetch_latest_ci_run(repo_name: str) -> dict | None:
-    """Return latest GitHub Actions run summary for *repo_name*, or None if unavailable."""
-    ok, data = _gh_api_json(f"repos/{GH_ORG}/{repo_name}/actions/runs?per_page=1")
-    if not ok or not isinstance(data, dict):
-        return None
-    runs = data.get("workflow_runs") or []
-    if not runs:
-        return None
-    r = runs[0]
-    return {
+def _summarize_workflow_run(r: dict, failed_workflows: list[str] | None = None) -> dict:
+    out = {
         "name": r.get("name", ""),
         "event": r.get("event", ""),
         "status": r.get("status", ""),
@@ -204,6 +302,68 @@ def fetch_latest_ci_run(repo_name: str) -> dict | None:
         "url": r.get("html_url", ""),
         "created_at": r.get("created_at", ""),
     }
+    if failed_workflows:
+        out["failed_workflows"] = failed_workflows
+    return out
+
+
+def fetch_latest_ci_run(repo_name: str) -> dict | None:
+    """Return latest per-workflow GitHub Actions health summary for *repo_name*.
+
+    Inspects the newest completed run per distinct workflow (falling back to an active
+    run only when a workflow has no completed run yet) so an unrelated scheduled workflow
+    passing (or a self-monitoring run currently ``in_progress``) never masks a failing
+    workflow such as ``ecosystem-drift.yml``. Ignores obsolete direct-push runs of
+    ``reusable-*.yml`` on ``.github``.
+    """
+    ok, data = _gh_api_json(f"repos/{GH_ORG}/{repo_name}/actions/runs?per_page=30")
+    if not ok or not isinstance(data, dict):
+        return None
+    runs = data.get("workflow_runs") or []
+    if not runs:
+        return None
+
+    # Partition newest-first runs by workflow while skipping obsolete .github reusable direct runs
+    by_wf: dict[object, list[dict]] = {}
+    wf_order: list[object] = []
+    for idx, run in enumerate(runs):
+        if not isinstance(run, dict):
+            continue
+        wf_path = str(run.get("path") or "")
+        if repo_name == ".github" and Path(wf_path).name.startswith("reusable-"):
+            continue
+        wf_key = run.get("workflow_id") or wf_path or run.get("name") or idx
+        if wf_key not in by_wf:
+            by_wf[wf_key] = []
+            wf_order.append(wf_key)
+        by_wf[wf_key].append(run)
+
+    if not wf_order:
+        return None
+
+    latest_per_wf: list[dict] = []
+    for wf_key in wf_order:
+        wf_runs = by_wf[wf_key]
+        chosen = next(
+            (
+                r
+                for r in wf_runs
+                if r.get("status") == "completed"
+                and r.get("conclusion") not in (None, "", "cancelled", "skipped")
+            ),
+            wf_runs[0],
+        )
+        latest_per_wf.append(chosen)
+
+    failed = [
+        r for r in latest_per_wf if (r.get("conclusion") or r.get("status")) == "failure"
+    ]
+    if failed:
+        return _summarize_workflow_run(
+            failed[0],
+            failed_workflows=[str(r.get("name") or r.get("path") or "unknown") for r in failed],
+        )
+    return _summarize_workflow_run(latest_per_wf[0])
 
 
 def fetch_open_issue_count(repo_name: str) -> int | None:

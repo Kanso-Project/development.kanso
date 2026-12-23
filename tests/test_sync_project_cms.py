@@ -741,7 +741,7 @@ class TestWorkflowAndTemplatesRoundTrip(unittest.TestCase):
         text = wf_path.read_text(encoding="utf-8")
         self.assertEqual(vke.lint_workflow_text("development.kanso/.github/workflows/project-sync.yml", text), [])
         wf = yaml.safe_load(text)
-        self.assertEqual(wf["name"], "Project #2 CMS Sync")
+        self.assertEqual(wf["name"], "Kanso-Project CMS Sync")
         self.assertEqual(wf["permissions"], {"contents": "read"})
         self.assertEqual(wf["concurrency"], {"group": "project-cms-sync", "cancel-in-progress": False})
         job = wf["jobs"]["sync-project-cms"]

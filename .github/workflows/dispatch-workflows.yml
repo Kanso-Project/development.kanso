@@ -25,6 +25,8 @@ on:
         required: false
         default: service.kanso.gatecrasher
         options:
+          - development.kanso
+          - .github
           - plugin.video.kanso
           - plugin.autowidget.kanso
           - service.kanso
@@ -183,6 +185,8 @@ jobs:
               ;;
             run-ci-all)
               ALL_CI_REPOS=(
+                development.kanso
+                .github
                 plugin.video.kanso
                 plugin.autowidget.kanso
                 service.kanso

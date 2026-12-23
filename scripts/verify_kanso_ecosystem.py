@@ -26,6 +26,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -794,29 +795,128 @@ def audit_strings_po(
     return summary
 
 
-def run_kodi_addon_checker(
+_KODI_CHECKER_EXCLUDE = frozenset({
+    ".git",
+    ".github",
+    ".agents",
+    ".gemini",
+    "AGENTS.md",
+    "WORKSPACE_AGENTS.md",
+    "AGENTS.local.md",
+    "tests",
+    "docs",
+    "teamwork",
+    "scratch",
+    "__pycache__",
+})
+
+_PRIMARY_ADDON_EXTENSIONS = frozenset({
+    "xbmc.service",
+    "xbmc.python.pluginsource",
+    "xbmc.python.script",
+    "xbmc.subtitle.module",
+    "kodi.context.item",
+    "xbmc.metadata.scraper.tvshows",
+    "xbmc.metadata.scraper.movies",
+})
+
+
+def check_addon_xml_extension_order(
     workspace_root: Path,
     tracked_map: dict[str, set[str]],
     report: GateReport,
     active_repos: set[str] | None = None,
 ) -> None:
+    """Enforce Kodi CAddonInfo::MainType() invariant: never place xbmc.python.module first."""
+    for spec in _iter_active_specs(tracked_map, active_repos):
+        if not spec.has_addon_xml:
+            continue
+        xml_path = workspace_root / spec.name / spec.addon_xml_rel
+        if not xml_path.is_file():
+            continue
+        try:
+            root = ET.parse(xml_path).getroot()
+        except ET.ParseError:
+            continue  # Already reported by check_addon_version_vs_changelog
+        points = [
+            (ext.attrib.get("point") or "").strip()
+            for ext in root.findall("extension")
+            if (ext.attrib.get("point") or "").strip() != "xbmc.addon.metadata"
+        ]
+        if (
+            len(points) > 1
+            and points[0] == "xbmc.python.module"
+            and any(pt in _PRIMARY_ADDON_EXTENSIONS for pt in points[1:])
+        ):
+            report.failures.append(
+                f"[ADDON-XML] {spec.name}/{spec.addon_xml_rel} declares 'xbmc.python.module' "
+                f"before primary extension point(s) {points[1:]} (breaks Kodi MainType visibility)"
+            )
+
+
+def run_kodi_addon_checker(
+    workspace_root: Path,
+    tracked_map: dict[str, set[str]],
+    report: GateReport,
+    active_repos: set[str] | None = None,
+    *,
+    branch: str = "omega",
+    timeout_s: int = 180,
+) -> None:
+    """Run opt-in batched kodi-addon-checker against cleanly staged runtime copies."""
     checker = shutil.which("kodi-addon-checker")
     if not checker:
         report.infos.append("[CHECKER] kodi-addon-checker not installed (advisory skipped)")
         return
-    for spec in _iter_active_specs(tracked_map, active_repos):
-        if not spec.has_addon_xml:
-            continue
-        target = (
-            workspace_root / spec.name / "repo" / "repository.kanso"
-            if spec.name == "repository.kanso"
-            else workspace_root / spec.name
-        )
-        proc = subprocess.run([checker, str(target)], text=True, capture_output=True, check=False)
+
+    specs = [spec for spec in _iter_active_specs(tracked_map, active_repos) if spec.has_addon_xml]
+    if not specs:
+        return
+
+    def _ignore(_dir: str, names: list[str]) -> list[str]:
+        return [n for n in names if n in _KODI_CHECKER_EXCLUDE]
+
+    with tempfile.TemporaryDirectory(prefix="kanso_kodi_checker_") as tmp_dir:
+        staged_targets: list[tuple[str, str]] = []
+        for spec in specs:
+            src = (
+                workspace_root / spec.name / "repo" / "repository.kanso"
+                if spec.name == "repository.kanso"
+                else workspace_root / spec.name
+            )
+            if not src.is_dir():
+                continue
+            dst = Path(tmp_dir) / spec.name
+            shutil.copytree(src, dst, ignore=_ignore)
+            staged_targets.append((spec.name, str(dst)))
+
+        if not staged_targets:
+            return
+
+        cmd = [
+            checker,
+            "--branch",
+            branch,
+            "--skip-dependency-checks",
+            *(path for _, path in staged_targets),
+        ]
+        try:
+            proc = subprocess.run(cmd, text=True, capture_output=True, check=False, timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            report.warnings.append(
+                f"[CHECKER] kodi-addon-checker (--branch {branch}) timed out after {timeout_s}s"
+            )
+            return
+
         if proc.returncode != 0:
-            report.warnings.append(f"[CHECKER] kodi-addon-checker reported issues in {spec.name}")
+            report.warnings.append(
+                f"[CHECKER] kodi-addon-checker (--branch {branch}) reported issues across "
+                f"{len(staged_targets)} staged add-on(s)"
+            )
         else:
-            report.infos.append(f"[CHECKER] {spec.name}: pass")
+            report.infos.append(
+                f"[CHECKER] kodi-addon-checker (--branch {branch}): pass ({len(staged_targets)} add-on(s))"
+            )
 
 
 def check_rendered_ecosystem_docs(
@@ -902,7 +1002,13 @@ def check_plans_index_parity(
             )
 
 
-def run_static_gates(workspace_root: Path, repo_filter: set[str] | None = None) -> GateReport:
+def run_static_gates(
+    workspace_root: Path,
+    repo_filter: set[str] | None = None,
+    *,
+    run_kodi_checker: bool = False,
+    kodi_branch: str = "omega",
+) -> GateReport:
     report = GateReport()
     tracked_map: dict[str, set[str]] = {}
     for spec in ECOSYSTEM_REPOS:
@@ -922,6 +1028,7 @@ def run_static_gates(workspace_root: Path, repo_filter: set[str] | None = None) 
     check_agents_budget(workspace_root, tracked_map, report, active_repos=active_repos)
     check_relative_links(workspace_root, tracked_map, report, active_repos=active_repos)
     check_addon_version_vs_changelog(workspace_root, tracked_map, report, active_repos=active_repos)
+    check_addon_xml_extension_order(workspace_root, tracked_map, report, active_repos=active_repos)
     check_licenses(workspace_root, tracked_map, report, active_repos=active_repos)
     check_skill_frontmatter(workspace_root, tracked_map, report, active_repos=active_repos)
     check_text_file_hygiene(workspace_root, tracked_map, report, active_repos=active_repos)
@@ -960,7 +1067,14 @@ def run_static_gates(workspace_root: Path, repo_filter: set[str] | None = None) 
             report.infos.append("[SKIP] check_root_router_wiring (workspace-root check skipped in --repo scope)")
 
     audit_strings_po(workspace_root, tracked_map, report, active_repos=active_repos)
-    run_kodi_addon_checker(workspace_root, tracked_map, report, active_repos=active_repos)
+    if run_kodi_checker:
+        run_kodi_addon_checker(
+            workspace_root,
+            tracked_map,
+            report,
+            active_repos=active_repos,
+            branch=kodi_branch,
+        )
     return report
 
 
@@ -1020,6 +1134,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Run per-repo lint/test/compileall suites without static portability gates.",
     )
+    parser.add_argument(
+        "--kodi-checker",
+        action="store_true",
+        help="Also run opt-in networked kodi-addon-checker (--branch omega --skip-dependency-checks) on cleanly staged add-on copies.",
+    )
     return parser
 
 
@@ -1046,7 +1165,11 @@ def main(argv: list[str] | None = None) -> int:
     failed = False
 
     if not args.tests_only:
-        report = run_static_gates(workspace_root, repo_filter=repo_filter)
+        report = run_static_gates(
+            workspace_root,
+            repo_filter=repo_filter,
+            run_kodi_checker=args.kodi_checker,
+        )
         for info in report.infos:
             sys.stdout.write(f"{info}\n")
         sys.stdout.write(f"[INFO] Inline portability-lint pragmas used: {report.pragma_count}\n")
